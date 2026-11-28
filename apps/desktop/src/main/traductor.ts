@@ -267,17 +267,20 @@ function handleLine(line: string): void {
   pending.delete(id)
   if (message.ok === false) {
     const error = String(message.error ?? '')
-    /* Rescate libc++ (Big Sur): el daemon congelado compila sus .so en el CI
-     * con Xcode nuevo; en macOS 11 el dlopen de sentencepiece/ctranslate2
-     * muere con "Symbol not found ... Expected in: /usr/lib/libc++.1.dylib".
+    /* Rescate libc++/numpy (Big Sur): el daemon congelado compila sus .so en
+     * el CI con Xcode nuevo; en macOS 11 mueren varias capas nativas:
+     *  - sentencepiece/ctranslate2: "Symbol not found ... Expected in:
+     *    /usr/lib/libc++.1.dylib"
+     *  - numpy/torch: "Importing the numpy C-extensions failed" y
+     *    "name '_C' is not defined"
      * El binario arranca pero NINGUNA op sirve — se descarta el congelado y
      * el watchdog relanza con el Python portatil (sentencepiece fijado 0.2.0). */
     if (
       motorCongelado &&
       !congeladoFallido &&
-      /Expected in: \/usr\/lib\/libc\+\+|Symbol not found: __ZTT/.test(error)
+      /Expected in: \/usr\/lib\/libc\+\+|Symbol not found: __ZTT|name '_C' is not defined|Importing the numpy C-extensions failed|_ARRAY_API not found/.test(error)
     ) {
-      console.log('[traductor] binario congelado incompatible con este macOS (libc++); cayendo a Python portatil...')
+      console.log('[traductor] binario congelado incompatible con este macOS (libc++/numpy/torch); cayendo a Python portatil...')
       congeladoFallido = true
       child?.kill()
       return
