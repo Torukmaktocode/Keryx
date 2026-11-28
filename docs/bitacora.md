@@ -9,14 +9,14 @@
 | Dato | Valor |
 |---|---|
 | Primer commit | **2026-10-03** (14:55) — `10c7cac` |
-| Último registro | **2026-10-23** (00:23) — `31ea8aa` |
-| Días transcurridos | **20** |
-| Commits totales | 76 |
-| Días activos | 8 (3, 4, 11, 12, 13, 14, 21, 23 de octubre) |
-| Versión | 0.1.0 → 0.4.0 |
+| Último registro | **2026-11-28** — Día 33-34 |
+| Días transcurridos | **56** |
+| Commits totales | 180 |
+| Días activos | 12+ (oct: 3, 4, 11-14, 21, 23, 24, 25 · nov: 1, 27, 28) |
+| Versión | 0.1.0 → **1.1.0** |
 
-El arco en una frase: en 20 días y 76 commits, Keryx pasó de un esqueleto de
-demo a una app completa — 717 módulos reales minados por código con **0 tokens
+El arco en una frase: en 56 días y 180 commits, Keryx pasó de un esqueleto de
+demo a una app completa — 726 módulos reales minados por código con **0 tokens
 de IA**, sermones con AST inmutable validados por evals (9.0/9), y traducción
 offline a 5 lenguas nativas con texto verificado de Sociedades Bíblicas/Wycliffe
 donde existe y motor neural donde no — todo medible y protegido contra
@@ -988,3 +988,71 @@ porque llevan LastWriteTime 1980. Verificado con el scan del
   como fuente cruda; el módulo instalado lo hace innecesario.
 
 Tests tras la verificación: 145/145; typecheck OK.
+
+## Día 33-34 — 2026-11-27/28 — Mac para el equipo + sermones v1.1.0
+
+**Día 33 (27 nov) — el pack completo de Mac, corrida tras corrida:**
+
+- CI `build-mac` (macos-15) depurado en 5 corridas hasta verde: libera disco
+  antes del DMG x64 (`a7c7fee`), genera cada DMG con `--arch` en contexto
+  correcto (`3e31f1a`), humo del daemon congelado espera hasta 5 min (`22f37f6`),
+  sentencepiece compatible con Big Sur (dlopen libc++, `92b0a13`).
+- **Fix del pack**: cada DMG se parte con SU arquitectura en el nombre —
+  `Keryx-full-x64.dmg.*` (Intel) y `Keryx-full-arm64.dmg.*` (M1-M4) más su
+  `Instalar-Keryx-<arch>.command`. El "head -1" viejo empaquetaba siempre el
+  arm64: inútil en Macs Intel (`85acd23`).
+- Release `mac-dmg` con el pack completo v1.0.0 publicado y verificado
+  (arm64 + x64 + instaladores + LEEME). Humo E2E verde (escaneo + Python +
+  corpus + daemon Argos).
+
+**Día 34 (28 nov) — sermones más largos y profundos con análisis de la frase
+completa (v1.1.0):**
+
+- **`intent.ts`**: la petición del usuario ya no se reduce a un tema. Ahora
+  extrae `temas` (TODOS los temas del léxico detectados, ordenados por fuerza),
+  `audiencia` declarada (jóvenes, matrimonios, niños, madres, familias,
+  líderes…) y `keywords` (palabras plenas sin ruido). La relectura amable
+  incluye audiencia: "un sermón sobre el miedo dirigido a los jóvenes, para
+  consolar…".
+- **`sermonEngine.ts`**: la evidencia de cada punto se reordena por TODA la
+  frase (temas conexos + keywords) — cambiar una palabra cambia qué comentario
+  ancla cada punto. Patrones "cómo lo abrió Jesús" buscan en todos los temas.
+  NUEVO campo `profundidad` por punto: segunda pasada del comentario anclado
+  (1100 c) tras la evidencia (560→1500 c). Contexto 600→1300, texto 400→800,
+  palabras 2→4, citas 2→4, caso 560→950, ilustraciones 2→3/750,
+  aplicación 2→4/460, consenso 3→5. Eco de temas conexos y audiencia en el
+  documento.
+- **`creator.ts`**: voz de IA 4200→8000 tokens (economía) y 8000→12000
+  (pasada final deepSermon); esqueleto sin truncar hasta 22000; prompt exige
+  extensión y profundidad por pieza (gancho 90-120 palabras, intro 8-12
+  frases, puente 4-6 frases), "tu voz se suma, no reemplaza" el esqueleto, y
+  atención a TODOS los temas + audiencia.
+- **`presentation.ts`**: adaptador de diapositivas acorde al nuevo campo
+  `profundidad` (vacío por defecto).
+- Verificación: **242/242 tests** (34 archivos), `npm run eval` **9.0/9, 0
+  fallos**, typecheck OK, lint sin errores. Sondeo real (Mateo 11:28 +
+  "jóvenes agotados y cargados con miedo del futuro"): 2 temas + audiencia
+  detectados, render 10.474 caracteres.
+
+**Distribución del día 34:**
+
+- **Windows**: `Keryx Setup 1.1.0.exe` (115,9 MB, NSIS, firmado) compilado y
+  verificado local.
+- **Mac**: v1.1.0 publicada (run 46099371894, verde) con el workflow actualizado
+  a los nombres `Keryx-1.1.0.dmg`; partes viejas 1.0.0 borradas del release.
+  DMG único `Keryx-1.1.0-full-x64.dmg` (3.360 MB) ensamblado localmente
+  (partes concatenadas, tamaño verificado byte a byte) para subir a Drive.
+
+**Hallazgo abierto (Mac Intel Big Sur 11.7.10, el Mac objetivo):**
+
+- Instalación OK tras `xattr -cr` (Gatekeeper sobre app sin firmar).
+- La app FUNCIONA (biblioteca, lector, sermones), pero el **daemon de
+  traducción congelado x64 falla en Big Sur**: numpy/torch no importan sus
+  componentes nativos (`Importing the numpy C-extensions failed` →
+  `name '_C' is not defined`) — el runner macos-15 produce binarios que no
+  cargan en 11.7.10. Resultado: banner "Traducción no disponible"; todo lo
+  demás intacto.
+- **Pendiente**: reconstruir el daemon x64 con dependencias compatibles con
+  Big Sur (fijar numpy/torch o el enfoque dlopen de `92b0a13` extendido a
+  numpy/torch) y re-disparar el workflow. Es la misma clase de bug del día
+  anterior pero en numpy/torch.

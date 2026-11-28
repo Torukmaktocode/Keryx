@@ -1,7 +1,7 @@
 # AGENTS.md — Contexto para IAs (leer antes de tocar código)
 
-> Última actualización: 2026-11-01 · Etapa vigente: **E4.4/E4.5 — Biblioteca
-> clásica EN + motor zCom4** (día 32) · Versión del paquete: `0.4.0`
+> Última actualización: 2026-11-28 · Etapa vigente: **E4.5 — distribución
+> multiplataforma** (día 34) · Versión del paquete: `1.1.0`
 > (ver `docs/etapas.md` para el mapa completo de etapas).
 
 ## 1. Qué es Keryx
@@ -25,7 +25,7 @@ Nombre: κῆρυξ = heraldo.
 | TypeScript | ~5.9 | tsconfig estricto desde `tsconfig.base.json` |
 | Zod | 4.6 | validación de todos los canales IPC |
 | Zustand | 5.0 | estado UI |
-| Vitest | 5.0 | `npm test` (138 tests) |
+| Vitest | 5.0 | `npm test` (242 tests) |
 | ESLint | 9 + typescript-eslint 8 | flat config |
 | Node runtime | probado con Node 24 | requerido 20+ por README |
 
@@ -45,7 +45,7 @@ packages/
   editor/                     # CodeMirror 6 (enfoque, typewriter, markdown)
   i18n/                       # es / en / pt (provider propio)
   templates/                  # plantillas + generador de bosquejos
-biblioteca/                   # 717 módulos e-Sword REALES (se escanean, no se copian)
+biblioteca/                   # 726 módulos e-Sword REALES (se escanean, no se copian)
 esword/  sword/               # raíces de módulos adicionales (opcional)
 scripts/                      # eval-sermons.mts, download-sword.mjs, pdf_to_esword.py
 docs/                         # evolucion-y-logos.md, etapas.md, resumen-app.md
@@ -112,6 +112,12 @@ Síntesis en una línea por hito:
 
 ### Planes guardados para la próxima semana (ver docs/bitacora.md)
 
+0. **URGENTE — daemon x64 compatible con Big Sur** (día 34, hallazgo del
+   Mac objetivo Intel 11.7.10): el daemon congelado compila pero numpy/torch
+   no importan sus componentes nativos (`numpy C-extensions failed` →
+   `name '_C' is not defined`); la app funciona y solo la traducción queda
+   "no disponible". Arreglar fijando numpy/torch compatibles (o el enfoque
+   dlopen de `92b0a13` extendido) y re-disparar `build-mac`.
 1. **Fase 2 — Licencias Hotmart**: login email+contraseña, backend
    Cloudflare Workers + Supabase (gratis), JWT Ed25519, trial 7 días +
    gracia 7 días, máx 3 dispositivos; app bloqueada al expirar sin borrar
