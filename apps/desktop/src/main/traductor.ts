@@ -113,15 +113,20 @@ async function pipInstalar(): Promise<boolean> {
   const python = pythonBin()
   if (!python) return false
   await asegurarPip(python)
-  /* En Mac, sentencepiece 0.2.2 compila su .so con Xcode 15+ y muere al
-   * hacer dlopen en Big Sur ("Symbol not found ... libc++.1.dylib"): se fija
-   * 0.2.0, cuyo wheel macosx_10_9 es compatible. En Windows no se toca. */
-  const pinSentencepiece =
-    process.platform === 'darwin' ? ['sentencepiece==0.2.0'] : []
+  /* En Mac, fijar versiones comprobadas: sentencepiece 0.2.0 (wheel
+   * macosx_10_9, el 0.2.2+ muere en Big Sur por libc++), torch 2.2.2 y
+   * ctranslate2 4.4.0 (wheels macosx_11_0) y numpy 1.26 (el torch de PyPI
+   * esta compilado contra NumPy 1.x: con NumPy 2.x el puente muere con
+   * "_ARRAY_API not found" y NINGUNA traduccion sale aunque el motor
+   * cargue — verificado en el Mac Intel Big Sur 11.7 del dia 34). */
+  const pins =
+    process.platform === 'darwin'
+      ? ['sentencepiece==0.2.0', 'torch==2.2.2', 'ctranslate2==4.4.0', 'numpy==1.26.4']
+      : []
   const escalera: string[][] = [
-    ['-m', 'pip', 'install', '--user', 'argostranslate', ...pinSentencepiece],
-    ['-m', 'pip', 'install', '--user', '--break-system-packages', 'argostranslate', ...pinSentencepiece],
-    ['-m', 'pip', 'install', '--break-system-packages', 'argostranslate', ...pinSentencepiece]
+    ['-m', 'pip', 'install', '--user', 'argostranslate', ...pins],
+    ['-m', 'pip', 'install', '--user', '--break-system-packages', 'argostranslate', ...pins],
+    ['-m', 'pip', 'install', '--break-system-packages', 'argostranslate', ...pins]
   ]
   for (const args of escalera) {
     const r = await new Promise<{ code: number; salida: string }>((ok) => {
