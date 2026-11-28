@@ -1,7 +1,7 @@
 # AGENTS.md — Contexto para IAs (leer antes de tocar código)
 
 > Última actualización: 2026-11-28 · Etapa vigente: **E4.5 — distribución
-> multiplataforma** (día 34) · Versión del paquete: `1.1.0`
+> multiplataforma** (día 34) · Versión del paquete: `1.1.1`
 > (ver `docs/etapas.md` para el mapa completo de etapas).
 
 ## 1. Qué es Keryx
@@ -112,12 +112,16 @@ Síntesis en una línea por hito:
 
 ### Planes guardados para la próxima semana (ver docs/bitacora.md)
 
-0. **URGENTE — daemon x64 compatible con Big Sur** (día 34, hallazgo del
-   Mac objetivo Intel 11.7.10): el daemon congelado compila pero numpy/torch
-   no importan sus componentes nativos (`numpy C-extensions failed` →
-   `name '_C' is not defined`); la app funciona y solo la traducción queda
-   "no disponible". Arreglar fijando numpy/torch compatibles (o el enfoque
-   dlopen de `92b0a13` extendido) y re-disparar `build-mac`.
+0. **Casi resuelto — daemon x64 Big Sur (día 34, Mac objetivo Intel
+   11.7.10)**: cadena completa de fallas y arreglos en `docs/bitacora.md`
+   (Día 33-34): (a) Gatekeeper → `xattr -cr`; (b) rescate del congelado
+   extendido a numpy/torch (`baa2121`) → cae solo al Python portátil;
+   (c) **pins de pip permanentes en Mac** (`numpy==1.26.4`, `torch==2.2.2`,
+   `ctranslate2==4.4.0`, `sentencepiece==0.2.0`) — el torch de PyPI muere
+   con NumPy 2.x (`_ARRAY_API not found`) aunque el motor cargue
+   (`490179a`). Falta solo: re-disparar `build-mac` (v1.1.2) para que el
+   DMG de Drive incluya los pins. En el Mac de producción ya corrió el
+   fix por comando.
 1. **Fase 2 — Licencias Hotmart**: login email+contraseña, backend
    Cloudflare Workers + Supabase (gratis), JWT Ed25519, trial 7 días +
    gracia 7 días, máx 3 dispositivos; app bloqueada al expirar sin borrar

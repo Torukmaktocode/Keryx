@@ -1043,16 +1043,39 @@ completa (v1.1.0):**
   DMG único `Keryx-1.1.0-full-x64.dmg` (3.360 MB) ensamblado localmente
   (partes concatenadas, tamaño verificado byte a byte) para subir a Drive.
 
-**Hallazgo abierto (Mac Intel Big Sur 11.7.10, el Mac objetivo):**
+**Hallazgo del Mac Intel Big Sur 11.7.10 (el Mac objetivo) — la cadena completa
+de fallas, con su arreglo:**
 
-- Instalación OK tras `xattr -cr` (Gatekeeper sobre app sin firmar).
-- La app FUNCIONA (biblioteca, lector, sermones), pero el **daemon de
-  traducción congelado x64 falla en Big Sur**: numpy/torch no importan sus
-  componentes nativos (`Importing the numpy C-extensions failed` →
-  `name '_C' is not defined`) — el runner macos-15 produce binarios que no
-  cargan en 11.7.10. Resultado: banner "Traducción no disponible"; todo lo
-  demás intacto.
-- **Pendiente**: reconstruir el daemon x64 con dependencias compatibles con
-  Big Sur (fijar numpy/torch o el enfoque dlopen de `92b0a13` extendido a
-  numpy/torch) y re-disparar el workflow. Es la misma clase de bug del día
-  anterior pero en numpy/torch.
+- **Falla 1 — Gatekeeper** (resuelta en el sitio): app sin firmar rebotaba en
+  el Dock sin abrir. Se arregla con `xattr -cr /Applications/Keryx.app`
+  (documentado en `docs/distribucion-mac.md`). Esperado con DMG sin firmar.
+- **Falla 2 — daemon congelado muerto en Big Sur** (resuelta, `baa2121`):
+  numpy/torch del PyInstaller no importan sus componentes nativos
+  (`numpy C-extensions failed` → `name '_C' is not defined`); el runner
+  macos-15 produce binarios que no cargan en 11.7.10. El rescate del daemon
+  solo detectaba el fallo libc++ de sentencepiece: extendido a detectar
+  numpy/torch → descarta el congelado y cae SOLO al Python portátil
+  (instalado en userData sin permisos de admin, verificado en vivo:
+  `[python] Python portatil listo`). Corrida CI 46166565799 verde (v1.1.1).
+- **Falla 3 — NumPy 2.x vs torch** (resuelta, `490179a`): con el Python
+  portátil vivo y los idiomas ya instalados (`[preload] ok argos-es>en`…,
+  `pairs` respondía TODOS los pares), la traducción igual fallaba con
+  "Traducción no disponible". Causa raíz en el log del Mac: pip moderno
+  instaló **NumPy 2.x** pero el torch de PyPI está compilado contra NumPy
+  1.x → `_ARRAY_API not found` → ninguna inferencia sale. Arreglo: pins
+  permanentes en el pip de Mac (`numpy==1.26.4`, `torch==2.2.2`,
+  `ctranslate2==4.4.0`, `sentencepiece==0.2.0`) en `pipInstalar`, y el
+  reparador manual `Activar-Argos.command` fija las versiones desde el
+  primer intento. Fix de un comando para el Mac en producción:
+  `pip install --user "numpy==1.26.4" "torch==2.2.2" "ctranslate2==4.4.0"`
+  + reiniciar la app.
+- **Lecciones**: (1) cada capa del daemon tiene su propio modo de fallar en
+  macOS viejo — congelado, sentencepiece/libc++, numpy/torch ABI — y el
+  rescate automático tiene que cubrirlas todas; (2) el pip SIN pins es una
+  trampa en Mac: "instaló bien" ≠ "traduce"; (3) el log del Terminal en el
+  Mac real (`/Applications/Keryx.app/Contents/MacOS/Keryx`) es la única
+  fuente de verdad para diagnosticar en campo.
+- **Pendiente menor**: re-disparar `build-mac` (v1.1.2) para que el DMG de
+  Drive incluya los pins. Opción de futuro ya validada como idea: capa de
+  traducción en línea estilo Chrome (<5 s con internet) para los idiomas
+  grandes + streaming verso-por-verso offline (<60 s garantizado).
