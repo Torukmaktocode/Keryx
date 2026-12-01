@@ -9,13 +9,13 @@
 | Dato | Valor |
 |---|---|
 | Primer commit | **2026-10-03** (14:55) — `10c7cac` |
-| Último registro | **2026-11-28** — Día 33-34 |
-| Días transcurridos | **56** |
-| Commits totales | 180 |
+| Último registro | **2026-12-01** — Día 35 |
+| Días transcurridos | **60** |
+| Commits totales | 192 |
 | Días activos | 12+ (oct: 3, 4, 11-14, 21, 23, 24, 25 · nov: 1, 27, 28) |
 | Versión | 0.1.0 → **1.1.0** |
 
-El arco en una frase: en 56 días y 180 commits, Keryx pasó de un esqueleto de
+El arco en una frase: en 60 días y 192 commits, Keryx pasó de un esqueleto de
 demo a una app completa — 726 módulos reales minados por código con **0 tokens
 de IA**, sermones con AST inmutable validados por evals (9.0/9), y traducción
 offline a 5 lenguas nativas con texto verificado de Sociedades Bíblicas/Wycliffe
@@ -1079,3 +1079,116 @@ de fallas, con su arreglo:**
   Drive incluya los pins. Opción de futuro ya validada como idea: capa de
   traducción en línea estilo Chrome (<5 s con internet) para los idiomas
   grandes + streaming verso-por-verso offline (<60 s garantizado).
+
+
+## Día 35 (1 dic 2026) - sermones a prueba de campo, Estudio premium y **Lexis** (lenguas originales)
+
+La sesión partió de dos reportes del pastor (sermones incompletos, con
+entidades HTML y párrafos en inglés) y de una ambición: una sección de
+lenguas originales que supere a Parabible. Cerró con 5 commits de fix/feat
+y **Lexis** funcionando sobre los interlineales REALES de la biblioteca.
+
+**1. Fix de sermones (reporte del pastor, Juan 15:12):**
+
+- **Entidades griegas crudas** (`&omicron;ῦ̔&tau;&omicron;&sigmaf;`): `strongs()`
+  en el proveedor e-Sword quitaba tags pero no decodificaba entidades. Fix en
+  la fuente + tabla griega en `assistant.ts` como red de seguridad. Verificado:
+  0 entidades; `G3778` muestra οὗτος, `G2443` ἵνα.
+- **Párrafos en inglés** (Spurgeon EN, Clarke EN…): el dosier dejaba
+  entrar comentarios EN por nombre. `commentJob` ahora excluye módulos con
+  `lang: 'en'` o `(EN)`. 0 líneas EN en el sermón de prueba.
+- **Cortes a mitad de frase**: `trimEntry`/`shortEntry` (agents, sermonEngine,
+  creator) ahora cortan en la FRASE COMPLETA dentro del límite
+  (`corteNatural`: primera frase que quepa en el 40% del máximo, sino
+  último espacio). Títulos de puntos ≤90 chars con borde natural, sin
+  artefactos `12]` ni prefijo `[Módulo · ref]`.
+- Consenso doctrinal sin título duplicado ni `…` inicial del snippet.
+- Pipeline completo verde: typecheck, **242 tests**, eval **9.0/9**, lint.
+
+**2. Estudio premium (lote 1):**
+
+- **Exégesis BDAG inline**: clic en un Strong# → `ExegesisCard` (lema,
+  sentidos con frecuencias y refs clicables, formas, distribución) en el
+  panel diccionario. En Logos eso es abrir 3 paneles; aquí 1 clic, 0 tokens.
+- Estados profesionales: **skeletons** de texto (biblia/diccionario/acordeón,
+  respetan `prefers-reduced-motion`) y error visible con botón Reintentar
+  (antes: panel vacío en silencio).
+- Micro-feedback: flash de acento (`pulse-word`) sobre la palabra/Strong#
+  consultado; el indicador de sincronía es **botón** con etiqueta
+  «fijado» y `aria-pressed`.
+- Accesibilidad: `aria-expanded`/`aria-controls` en el acordeón,
+  `role="menu"` + Escape en menús de panel, `aria-pressed` en chips ℹ.
+- Limpieza: CSS muerto `.study-panes` eliminado.
+
+**3. Lector (lote parcial, en curso):**
+
+- Store: **historial atrás/adelante** (`navBack`/`navForward`, tope 50) y
+  **persistencia de última lectura** (`settings.lastRead` se restaura en
+  bootstrap — se acabó el Juan 3 hardcodeado).
+- Utilidades compartidas clic-palabra/Strong (`lib/palabraClic.ts`) e iconos
+  nuevos (swap, history-back/forward, lexis).
+- Pendiente: ficha flotante y Strong# vivo en el Lector, notas de usuario,
+  comparación de biblias en Estudio, export del estudio.
+
+**4. Lexis — la nueva sección de lenguas originales (la pieza grande):**
+
+- **Estudio de Parabible** (client/server/data-compiler): su `term-search.js`
+  interseca índices atributo→wid por término, agrupa por cláusula/verso,
+  soporta invertir términos, resalta hot/lukewarm y tiene colocaciones al 50%
+  de su roadmap. Sus datasets son BHSA (hebreo), Macula NA1904 (griego) y LXX.
+- **Comparación de datasets vs biblioteca local** (sondeo directo sobre los
+  .bbli): BHS local trae hebreo + transliteración + glosa ES + Strong H +
+  BDB/TWOT en 39 libros (23.213 versos); Interlineal Nestle-Aland trae griego +
+  Robinson + glosa ES palabra a palabra (27 libros); RV60 con Strong cubre
+  TODO el canon (31.102 versos, G **siempre** con morfología: 8.256/8.256).
+  Único hueco vs Parabible: LXX griega (hay LXX en español); futuro:
+  módulo LXX gratuito por `download-sword`.
+- **Motor** (`packages/sword/src/local/lexis.ts`): `LexisIndex` — índice
+  invertido en memoria del main (glosa ES + Strong + morfología por token,
+  offsets para resaltar), construido una vez (~330 ms, 31.102 versos).
+  Semántica parabible: todos los atributos del término deben cumplirse en
+  la MISMA palabra, intersección de versos entre términos, exclusión
+  (`invertir`), rango todo/AT/NT/libro, resultado con partes hot/lukewarm.
+  Colocaciones: tally de glosas que conviven en el verso con el Strong#.
+- **Parser morfológico** (`packages/core/src/robinson.ts`, 16 tests):
+  Robinson con guiones (`V-AAI-3S`) y empaquetado (`VAAI3S`) + hebreo
+  e-Sword (`VqAsSM3`), etiquetas en español. Hallazgo clave del dato real:
+  el RV60-Strong usa **M=imperativo** en el slot de modo.
+- **IPC** validado con Zod (`lexis:search`, `lexis:collocations`) + puente en
+  preload + `api.lexis`.
+- **UI** (`LexisView`): visor **paralelo dos columnas** (original ⟷
+  español, hebreo en RTL), popup de palabra con LEXEMA/TIPO/MORFOLOGÍA/
+  GLOSA/Strong/BDB/TWOT + **Crear término de búsqueda** + ExegesisCard
+  BDAG-lite + Abrir en Estudio; constructor visual de criterios (hasta 4
+  términos, rasgos agrupados, excluir); resultados en paralelo con la palabra
+  coincidente en rojo (hot) y las demás del mismo lexema en azul (lukewarm);
+  colocaciones clicables; export .doc. i18n en 7 idiomas.
+- **Fixes de campo tras probar en vivo** (cada uno con su lección):
+  (a) «Crear término» arrastraba la glosa del NA — distinta de la
+  glosa del índice — y la búsqueda daba 0: el término se crea ahora
+  con Strong+rasgos solamente; (b) el resaltado del renderer era OR y pintaba
+  δἰ (G1161) al buscar G2532: alineado a AND como el motor; (c) entidades
+  latinas (`&oacute;`) crudas en Strong: tabla latina completa en el decoder;
+  (d) el selector solo listaba el testamento actual y el AT/hebreo era
+  inalcanzable: 66 libros en dos grupos; (e) selección de palabra en café
+  (acento del tema), contador grande de resultados, glosas sin viñetas.
+- **Resultados verificados contra datos reales**: `G25` imperativo →
+  Mt 5:44; `G25 ∧ G240` → Juan 13:34, 15:12, 15:17, Rom 13:8,
+  1Tes 4:9 (los «amémonos unos a otros», exactos); `H430` AT → 1.730
+  versos; `G321` + verbo/aoristo/pasivo/indicativo/3sg → Mt 4:1.
+- Verificación del día: typecheck OK, **258 tests** (16 nuevos de
+  robinson), eval **9.0/9, 0 fallos**, lint sin errores. Todo en GitHub
+  (`ce462f4`…`c7f7c01`).
+
+**Lecciones del día:** (1) sondear el dato REAL antes de diseñar el parser
+— el Book=4 de e-Sword es Números (no Juan) y el markup manda; (2) cada
+fuente tiene su propio vocabulario de glosas (NA ≠ RV60-Strong): jamás
+emparejarlas en un criterio; (3) la semántica de búsqueda debe ser UNA en
+motor y resaltado — un OR disfrazado pinta palabras que el índice nunca
+devolvió; (4) el HMR mienta en renders transitorios: verificar contra el
+módulo real (node:sqlite directo) antes de "arreglar" lo que ya funcionaba.
+
+**Pendiente:** ficha flotante + Strong# vivo en el Lector; notas de usuario
+por versículo (Estudio+Lector); comparación de biblias dentro del Estudio;
+export/imprimir el estudio completo; módulo LXX griego gratuito; build-mac
+v1.1.2 con todo esto incluido.

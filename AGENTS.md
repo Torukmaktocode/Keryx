@@ -1,7 +1,7 @@
 # AGENTS.md — Contexto para IAs (leer antes de tocar código)
 
-> Última actualización: 2026-11-28 · Etapa vigente: **E4.5 — distribución
-> multiplataforma** (día 34) · Versión del paquete: `1.1.1`
+> Última actualización: 2026-12-01 · Etapa vigente: **E4.5 — distribución
+> multiplataforma** (día 35) · Versión del paquete: `1.1.1`
 > (ver `docs/etapas.md` para el mapa completo de etapas).
 
 ## 1. Qué es Keryx
@@ -25,7 +25,7 @@ Nombre: κῆρυξ = heraldo.
 | TypeScript | ~5.9 | tsconfig estricto desde `tsconfig.base.json` |
 | Zod | 4.6 | validación de todos los canales IPC |
 | Zustand | 5.0 | estado UI |
-| Vitest | 5.0 | `npm test` (242 tests) |
+| Vitest | 5.0 | `npm test` (258 tests) |
 | ESLint | 9 + typescript-eslint 8 | flat config |
 | Node runtime | probado con Node 24 | requerido 20+ por README |
 
@@ -38,8 +38,8 @@ nativo).
 ```
 apps/desktop/                 # main + preload + renderer (React)
 packages/
-  core/                       # tipos, contratos IPC, schemas Zod, layouts
-  sword/                      # providers e-Sword/SWORD, búsqueda, Strong, cifrado
+  core/                       # tipos, contratos IPC, schemas Zod, layouts, robinson.ts (morfología ES)
+  sword/                      # providers e-Sword/SWORD, búsqueda, Strong, LexisIndex (lenguas originales), cifrado
   db/                         # node:sqlite + keryx-store.json (ajustes/layout)
   ui/                         # tokens de diseño y temas
   editor/                     # CodeMirror 6 (enfoque, typewriter, markdown)
@@ -109,6 +109,32 @@ Síntesis en una línea por hito:
   - Verificación del día: 138/138 tests, eval:trad 4/4 (arn 16.9 → 20.2
     chrF++, sin datos 3 → 0). Cache envenenada limpiada (7.417 entradas
     identidad; backup `.bak` junto a `cache-traducciones.json`).
+
+**E4.6 — Lexis (2026-12-01), día 35:**
+
+- **Nueva vista `lexis`** (menú lateral): lenguas originales sobre los
+  interlineales REALES de `biblioteca/` — NT: Interlineal Nestle-Aland
+  (griego + Robinson + glosa ES palabra a palabra); AT: Biblia Hebraica
+  Stuttgartensia (hebreo + translit + glosa ES + BDB/TWOT). Español paralelo
+  desde RV60 con Strong. RTL real para hebreo.
+- **Motor** (`LexisIndex` en `packages/sword/src/local/lexis.ts`): índice
+  invertido en el main sobre la Biblia Strong (31.102 versos, ~330 ms una vez);
+  semántica parabible: atributos del término (strong/glosa/rasgos) deben
+  cumplirse en la MISMA palabra, intersección de versos, `invertir` excluye,
+  rango todo/AT/NT/libro, resaltado hot/lukewarm, colocaciones por verso.
+  IPC `lexis:search` / `lexis:collocations` validado con Zod.
+- **`packages/core/src/robinson.ts`**: parser morfológico ES — Robinson
+  con guiones y empaquetado (MODO: M=imperativo en el dato real) + hebreo
+  e-Sword; 16 tests.
+- Fixes de campo: término desde ficha SIN glosa del interlineal (el índice
+  usa la glosa RV60-Strong — emparejarlas da 0 resultados); resaltado del
+  renderer en AND (igual que el motor); entidades latinas decodificadas en
+  `strongs()`; selector con los 66 libros (AT+NT).
+- Estudio premium: ExegesisCard inline al clic de Strong#, skeletons, errores
+  con Reintentar, sincronía clicable, aria. Lector: historial atrás/adelante
+  en store + `settings.lastRead` persistente. Sermones: entidades griegas,
+  módulos EN fuera del dosier, cortes por frase completa.
+- Pipeline del día: **258 tests**, eval **9.0/9**, lint, typecheck.
 
 ### Planes guardados para la próxima semana (ver docs/bitacora.md)
 
