@@ -2,11 +2,22 @@
  * Lexis: estudio de las lenguas originales (griego NT + hebreo AT), 0 tokens,
  * con los interlineales REALES de la biblioteca (Nestle-Aland + BHS) y el
  * motor de busqueda por rasgos (indice invertido LexisIndex en el main).
+ *
+ * Flujo estilo parabible, mejorado:
+ * - Visor: DOS COLUMNAS en paralelo (original ⟷ español), palabra clicada
+ *   abre popup con LEXEMA/TIPO/CASO/GÉNERO/NÚMERO/GLOSA + «Crear término».
+ * - Búsqueda: resultados en paralelo — texto original con la palabra
+ *   coincidente resaltada (hot) y sus otras ocurrencias (lukewarm).
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useI18n } from '@keryx/i18n'
-import { CANONICAL_BOOKS, booksByTestament, type LexisSearchInput, type LexisVerso } from '@keryx/core'
-import { etiquetasMorfologia } from '@keryx/core'
+import {
+  CANONICAL_BOOKS,
+  booksByTestament,
+  cumpleRasgo,
+  type LexisSearchInput,
+  type LexisVerso
+} from '@keryx/core'
 import { api } from '../lib/api'
 import { useAppStore } from '../store/appStore'
 import { Icon } from '../components/Icon'
@@ -61,6 +72,11 @@ const RE_INTERLINEAL_NT = /interlineal.*nestle/i
 const RE_BHS = /stuttgartensia|hebraica/i
 const RE_STRONG_BIBLIA = /strong/i
 
+const RASGOS_VALIDAS = new Set(RASGOS_GRUPOS.flatMap((g) => g.opciones))
+
+const fold = (v: string): string =>
+  v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+
 const limpiarTextoBase = (html: string): string =>
   html
     .replace(/<num\b[^>]*>[\s\S]*?<\/num>/gi, ' ')
@@ -68,8 +84,22 @@ const limpiarTextoBase = (html: string): string =>
     .replace(/\s+/g, ' ')
     .trim()
 
+/** ¿El token del interlineal cumple un término del constructor? */
+function tokenCumple(token: TokenInterlinear, termino: TerminoInput): boolean {
+  const algo = Boolean(termino.strong || termino.texto || termino.rasgos?.length)
+  if (!algo) return false
+  if (termino.strong && token.strongs.includes(termino.strong.toUpperCase())) return true
+  if (termino.texto && fold(token.gloss) === fold(termino.texto)) return true
+  if (termino.rasgos?.length) {
+    const morf = token.morfologia[0] ?? ''
+    if (!morf) return false
+    return termino.rasgos.every((r) => cumpleRasgo(morf, r))
+  }
+  return false
+}
+
 export function LexisView() {
-  const { t, locale } = useI18n()
+  const { t } = useI18n()
   const modules = useAppStore((s) => s.modules)
   const navBook = useAppStore((s) => s.navBook)
   const navChapter = useAppStore((s) => s.navChapter)
@@ -91,6 +121,7 @@ export function LexisView() {
     () => modules.find((m) => m.category === 'Bible' && RE_STRONG_BIBLIA.test(m.name))?.name ?? '',
     [modules]
   )
+  const interlinealActivo = esNT ? interlinealNT : bhsModule
 
   const [tab, setTab] = useState<LexisTab>('visor')
 
@@ -107,15 +138,13 @@ export function LexisView() {
     setTextoPorVerso(new Map())
     setFicha(null)
     try {
-      if (esNT && interlinealNT) {
-        const capitulos = await api.bible.chapter({ module: interlinealNT, book: navBook, chapter: navChapter })
+      if (interlinealActivo) {
+        const capitulos = await api.bible.chapter({ module: interlinealActivo, book: navBook, chapter: navChapter })
         const mapa = new Map<number, TokenInterlinear[]>()
-        for (const verso of capitulos) mapa.set(verso.verse, parseInterlinearNA(verso.text))
-        setTokensPorVerso(mapa)
-      } else if (!esNT && bhsModule) {
-        const capitulos = await api.bible.chapter({ module: bhsModule, book: navBook, chapter: navChapter })
-        const mapa = new Map<number, TokenInterlinear[]>()
-        for (const verso of capitulos) mapa.set(verso.verse, parseInterlinearBHS(verso.text))
+        for (const verso of capitulos) {
+          const tokens = esNT ? parseInterlinearNA(verso.text) : parseInterlinearBHS(verso.text)
+          if (!interlinearVacio(tokens)) mapa.set(verso.verse, tokens)
+        }
         setTokensPorVerso(mapa)
       }
       if (baseModule) {
@@ -127,7 +156,7 @@ export function LexisView() {
     } finally {
       setCargandoVersos(false)
     }
-  }, [esNT, interlinealNT, bhsModule, baseModule, navBook, navChapter])
+  }, [esNT, interlinealActivo, baseModule, navBook, navChapter])
 
   useEffect(() => {
     if (tab === 'visor') void cargarCapitulo()
@@ -147,6 +176,21 @@ export function LexisView() {
     }
   }
 
+  const crearTerminoDe = (token: TokenInterlinear): void => {
+    const etiquetas = etiquetasDeMorfologia(token.morfologia[0] ?? '')
+    setCriterios([
+      {
+        id: Date.now(),
+        strong: token.strongs[0] ?? '',
+        texto: token.gloss ?? '',
+        rasgos: etiquetas.filter((e) => e && RASGOS_VALIDAS.has(e)),
+        invertir: false
+      }
+    ])
+    setEditando(null)
+    setTab('busqueda')
+  }
+
   /* ===================== Búsqueda por rasgos ===================== */
   const [criterios, setCriterios] = useState<Criterio[]>([{ id: 1, strong: '', texto: '', rasgos: [], invertir: false }])
   const [alcance, setAlcance] = useState<'todo' | 'AT' | 'NT'>('todo')
@@ -157,9 +201,12 @@ export function LexisView() {
   const [ms, setMs] = useState(0)
   const [buscando, setBuscando] = useState(false)
   const [colocaciones, setColocaciones] = useState<Array<{ gloss: string; count: number }> | null>(null)
+  /** 'b:c:v' → tokens originales del interlineal para las columnas paralelas. */
+  const [originales, setOriginales] = useState<Map<string, TokenInterlinear[]>>(new Map())
+  const [origCargando, setOrigCargando] = useState(false)
 
-  const run = async (): Promise<void> => {
-    const terminos: TerminoInput[] = criterios
+  const terminosActivos = (): TerminoInput[] =>
+    criterios
       .map((c) => ({
         strong: c.strong.trim().toUpperCase() || undefined,
         texto: c.texto.trim() || undefined,
@@ -167,14 +214,39 @@ export function LexisView() {
         invertir: c.invertir || undefined
       }))
       .filter((c) => c.strong || c.texto || c.rasgos?.length)
+
+  const run = async (): Promise<void> => {
+    const terminos = terminosActivos()
     if (!terminos.length) return
     setBuscando(true)
     setColocaciones(null)
+    setOriginales(new Map())
     try {
       const rta = await api.lexis.search({ terminos, alcance, libro: libroFiltro || undefined })
       setResultados(rta.versos)
       setTotal(rta.total)
       setMs(rta.ms)
+      // Trae el texto ORIGINAL de los versos resultado (por capítulo, con cache)
+      const pares = new Set(rta.versos.map((v) => `${v.book}:${v.chapter}`))
+      const mapa = new Map<string, TokenInterlinear[]>()
+      if (interlinealActivo && pares.size) {
+        setOrigCargando(true)
+        const limite = [...pares].slice(0, 60)
+        for (const par of limite) {
+          const [book, cap] = par.split(':')
+          try {
+            const capitulos = await api.bible.chapter({ module: interlinealActivo, book, chapter: Number(cap) })
+            for (const verso of capitulos) {
+              const tokens = esNT ? parseInterlinearNA(verso.text) : parseInterlinearBHS(verso.text)
+              if (!interlinearVacio(tokens)) mapa.set(`${book}:${cap}:${verso.verse}`, tokens)
+            }
+          } catch {
+            // capítulo sin interlineal: la columna original queda vacía
+          }
+        }
+        setOrigCargando(false)
+      }
+      setOriginales(mapa)
     } catch {
       setResultados([])
       setTotal(0)
@@ -199,7 +271,7 @@ export function LexisView() {
     const md = [
       `# Lexis — búsqueda en lenguas originales`,
       '',
-      criteriosResumen(criterios, alcance, libroFiltro, locale),
+      criteriosResumen(criterios, alcance, libroFiltro),
       `**${total} versos · ${ms} ms · índice local 0 tokens**`,
       '',
       ...resultados.map((v) => {
@@ -218,6 +290,22 @@ export function LexisView() {
   }
 
   const librosRango = alcance === 'todo' ? CANONICAL_BOOKS : booksByTestament(alcance === 'AT' ? 'OT' : 'NT')
+
+  /* Palabra: hot si cumple un término positivo; lukewarm si comparte Strong# con un hot. */
+  const climaDeToken = (token: TokenInterlinear, verso: LexisVerso | null): 'hot' | 'lukewarm' | '' => {
+    const terminos = terminosActivos().filter((x) => !x.invertir)
+    if (!terminos.length) return ''
+    const hot = terminos.some((term) => tokenCumple(token, term))
+    if (hot) return 'hot'
+    const strongsHot = new Set(
+      (verso?.glosas ?? []).flatMap((g) => g.strongs)
+    )
+    if (token.strongs[0] && strongsHot.has(token.strongs[0])) return 'lukewarm'
+    return ''
+  }
+
+  const originalDe = (verso: LexisVerso): TokenInterlinear[] =>
+    originales.get(`${verso.book}:${verso.chapter}:${verso.verse}`) ?? []
 
   return (
     <div className="view lexis">
@@ -268,37 +356,38 @@ export function LexisView() {
                 </div>
               )}
               {!cargandoVersos &&
-                Array.from(textoPorVerso.entries()).map(([verse, texto]) => {
+                [...textoPorVerso.entries()].map(([verse, textoEs]) => {
                   const tokens = tokensPorVerso.get(verse) ?? []
+                  const hayOriginal = !interlinearVacio(tokens)
                   return (
                     <section className="lexis-verso" key={verse} data-verse-num={verse}>
-                      <div className="lexis-verso-ref">
-                        <span className="verse-num">{verse}</span>
-                        {tokens[0]?.refs && (
-                          <span className="lexis-fuente">{esNT ? 'NA' : 'BHS'}</span>
-                        )}
-                      </div>
-                      {interlinearVacio(tokens) ? (
-                        <p className="lexis-glosa-fila">{texto}</p>
-                      ) : (
-                        <div className="lexis-chips">
-                          {tokens.map((tok, i) => (
-                            <button
-                              key={`${verse}-${i}`}
-                              className="lexis-token"
-                              title={`${tok.gloss} · ${tok.strongs.join(' ')} ${etiquetasDeMorfologia(tok.morfologia[0] ?? '').join(' · ')}`}
-                              onClick={() => abrirFicha(tok, verse)}
-                            >
-                              <span className="lexis-original" lang={esNT ? 'grc' : 'he'}>
-                                {tok.original || tok.gloss}
+                      {hayOriginal ? (
+                        <div className="lexis-paralelo">
+                          <div className={`lexis-col-orig ${esNT ? '' : 'rtl'}`} lang={esNT ? 'grc' : 'he'}>
+                            <sup className="verse-num">{verse}</sup>{' '}
+                            {tokens.map((tok, i) => (
+                              <span
+                                key={`${verse}-${i}`}
+                                className="lexis-w"
+                                role="button"
+                                tabIndex={0}
+                                title={`${tok.gloss} · ${tok.strongs.join(' ')} ${etiquetasDeMorfologia(tok.morfologia[0] ?? '').join(' · ')}`}
+                                onClick={() => abrirFicha(tok, verse)}
+                                onKeyDown={(e) => e.key === 'Enter' && abrirFicha(tok, verse)}
+                              >
+                                {tok.original || tok.gloss}{' '}
                               </span>
-                              <span className="lexis-glosa">{tok.gloss}</span>
-                              {tok.strongs[0] && <span className="lexis-strong">{tok.strongs[0]}</span>}
-                            </button>
-                          ))}
+                            ))}
+                          </div>
+                          <div className="lexis-col-es">
+                            <sup className="verse-num">{verse}</sup> {textoEs}
+                          </div>
                         </div>
+                      ) : (
+                        <p className="lexis-texto-es">
+                          <sup className="verse-num">{verse}</sup> {textoEs}
+                        </p>
                       )}
-                      <p className="lexis-texto-es">{texto}</p>
                     </section>
                   )
                 })}
@@ -319,33 +408,46 @@ export function LexisView() {
                 <div className="lexis-ficha-palabra" lang={esNT ? 'grc' : 'he'}>
                   {ficha.token.original || ficha.token.gloss}
                 </div>
-                {ficha.token.transliteracion && (
-                  <div className="lexis-translit">{ficha.token.transliteracion}</div>
-                )}
-                <div className="lexis-ficha-glosa">{ficha.token.gloss}</div>
-                {ficha.token.strongs[0] && (
-                  <button
-                    className="lexis-strong-big"
-                    title={t('lexis.buscarStrong')}
-                    onClick={() => {
-                      setCriterios([{ id: Date.now(), strong: ficha.token.strongs[0], texto: '', rasgos: [], invertir: false }])
-                      setTab('busqueda')
-                    }}
-                  >
-                    <Icon name="search" size={12} /> {ficha.token.strongs[0]}
-                  </button>
-                )}
-                {etiquetasDeMorfologia(ficha.token.morfologia[0] ?? '').length > 0 && (
-                  <div className="lexis-morf">
-                    {etiquetasMorfologia(ficha.token.morfologia[0]).map((r, i) => (
-                      <span className="lexis-rasgo" key={i}>
-                        {r}
-                      </span>
-                    ))}
+                {ficha.token.transliteracion && <div className="lexis-translit">{ficha.token.transliteracion}</div>}
+                <dl className="lexis-campos">
+                  <div className="lexis-campo">
+                    <dt>{t('lexis.lexema')}</dt>
+                    <dd lang={esNT ? 'grc' : 'he'}>{ficha.token.original || '—'}</dd>
                   </div>
-                )}
-                {ficha.token.refs?.bdb && <div className="lexis-ref-line">BDB: {ficha.token.refs.bdb}</div>}
-                {ficha.token.refs?.twot && <div className="lexis-ref-line">TWOT: {ficha.token.refs.twot}</div>}
+                  <div className="lexis-campo">
+                    <dt>{t('lexis.tipo')}</dt>
+                    <dd>{etiquetasDeMorfologia(ficha.token.morfologia[0] ?? '')[0] || '—'}</dd>
+                  </div>
+                  <div className="lexis-campo">
+                    <dt>{t('lexis.rasgosMorf')}</dt>
+                    <dd>{etiquetasDeMorfologia(ficha.token.morfologia[0] ?? '').slice(1).join(', ') || '—'}</dd>
+                  </div>
+                  <div className="lexis-campo">
+                    <dt>{t('lexis.glosa')}</dt>
+                    <dd>{ficha.token.gloss || '—'}</dd>
+                  </div>
+                  {ficha.token.strongs[0] && (
+                    <div className="lexis-campo">
+                      <dt>{t('lexis.strong')}</dt>
+                      <dd className="lexis-strong-dd">{ficha.token.strongs[0]}</dd>
+                    </div>
+                  )}
+                  {ficha.token.refs?.bdb && (
+                    <div className="lexis-campo">
+                      <dt>BDB</dt>
+                      <dd>{ficha.token.refs.bdb}</dd>
+                    </div>
+                  )}
+                  {ficha.token.refs?.twot && (
+                    <div className="lexis-campo">
+                      <dt>TWOT</dt>
+                      <dd>{ficha.token.refs.twot}</dd>
+                    </div>
+                  )}
+                </dl>
+                <button className="btn primary small lexis-crear" onClick={() => crearTerminoDe(ficha.token)}>
+                  <Icon name="search" size={12} /> {t('lexis.crearTermino')}
+                </button>
                 {strongDef && (
                   <div className="lexis-strong-def">
                     <h4>{t('lexis.strong')}</h4>
@@ -360,7 +462,7 @@ export function LexisView() {
                     modules={modules}
                   />
                 )}
-                <button className="btn primary small lexis-estudio" onClick={() => abrirEnEstudio(ficha.verse)}>
+                <button className="btn small ghost lexis-estudio" onClick={() => abrirEnEstudio(ficha.verse)}>
                   <Icon name="study" size={13} /> {t('lexis.abrirEstudio')}
                 </button>
               </aside>
@@ -372,9 +474,7 @@ export function LexisView() {
               {criterios.map((c, index) => (
                 <div className={`lexis-criterio ${c.invertir ? 'invertido' : ''}`} key={c.id}>
                   <div className="lexis-criterio-head">
-                    <span className="lexis-criterio-n">
-                      {c.invertir ? t('lexis.excluir') : `#${index + 1}`}
-                    </span>
+                    <span className="lexis-criterio-n">{c.invertir ? t('lexis.excluir') : `#${index + 1}`}</span>
                     <div className="spacer" />
                     {criterios.length > 1 && (
                       <button
@@ -465,7 +565,14 @@ export function LexisView() {
             <div className="lexis-alcance">
               <div className="seg">
                 {(['todo', 'AT', 'NT'] as const).map((a) => (
-                  <button key={a} className={`seg-btn ${alcance === a ? 'active' : ''}`} onClick={() => { setAlcance(a); setLibroFiltro('') }}>
+                  <button
+                    key={a}
+                    className={`seg-btn ${alcance === a ? 'active' : ''}`}
+                    onClick={() => {
+                      setAlcance(a)
+                      setLibroFiltro('')
+                    }}
+                  >
                     {a === 'todo' ? t('lexis.alcance.todo') : a === 'AT' ? t('lexis.alcance.at') : t('lexis.alcance.nt')}
                   </button>
                 ))}
@@ -501,9 +608,7 @@ export function LexisView() {
                     <button
                       key={c.gloss}
                       className="coverage-chip dict"
-                      onClick={() => {
-                        setCriterios((prev) => prev.map((x, i) => (i === 0 ? { ...x, texto: c.gloss } : x)))
-                      }}
+                      onClick={() => setCriterios((prev) => prev.map((x, i) => (i === 0 ? { ...x, texto: c.gloss } : x)))}
                     >
                       {c.gloss} <b>{c.count}</b>
                     </button>
@@ -525,32 +630,51 @@ export function LexisView() {
                   {t('lexis.versosEncontrados', { n: total })} · {ms} ms · 0 tokens
                 </p>
                 {resultados.length === 0 && <p className="empty">{t('lexis.sinResultados')}</p>}
-                {resultados.map((v, i) => (
-                  <button
-                    className="lexis-resultado"
-                    key={`${v.book}-${v.chapter}-${v.verse}-${i}`}
-                    onClick={() => {
-                      setNav(v.book, v.chapter, v.verse)
-                      setTab('visor')
-                    }}
-                  >
-                    <span className="lexis-resultado-ref">{v.book} {v.chapter}:{v.verse}</span>
-                    <span className="lexis-resultado-texto">
-                      {v.partes.map((p, j) => (
-                        <span key={j} className={p.hot ? 'lexis-hot' : ''}>
-                          {p.text}{' '}
-                        </span>
-                      ))}
-                    </span>
-                    <span className="lexis-resultado-glosas">
-                      {v.glosas.map((g, j) => (
-                        <span key={j}>
-                          {g.gloss} <small>[{g.strongs.join(' ')} {g.morfologia.join(' ')}]</small>{' '}
-                        </span>
-                      ))}
-                    </span>
-                  </button>
-                ))}
+                {resultados.map((v, i) => {
+                  const tokens = originalDe(v)
+                  const hayOriginal = !interlinearVacio(tokens)
+                  const versoNT = CANONICAL_BOOKS.find((b) => b.code === v.book)?.testament === 'NT'
+                  return (
+                    <div className="lexis-resultado" key={`${v.book}-${v.chapter}-${v.verse}-${i}`}>
+                      <button
+                        className="lexis-resultado-ref"
+                        onClick={() => {
+                          setNav(v.book, v.chapter, v.verse)
+                          setTab('visor')
+                        }}
+                        title={t('lexis.abrirVisor')}
+                      >
+                        {v.book} {v.chapter}:{v.verse}
+                      </button>
+                      <div className="lexis-res-grid">
+                        <div className={`lexis-col-orig ${versoNT ? '' : 'rtl'}`} lang={versoNT ? 'grc' : 'he'}>
+                          {origCargando && !hayOriginal ? (
+                            <span className="lexis-orig-cargando">…</span>
+                          ) : hayOriginal ? (
+                            tokens.map((tok, j) => {
+                              const clima = climaDeToken(tok, v)
+                              return (
+                                <span key={j} className={`lexis-w ${clima}`} lang={versoNT ? 'grc' : 'he'}>
+                                  {tok.original || tok.gloss}{' '}
+                                </span>
+                              )
+                            })
+                          ) : (
+                            <span className="lexis-orig-cargando">—</span>
+                          )}
+                        </div>
+                        <div className="lexis-col-es">{v.partes.map((p) => p.text).join(' ')}</div>
+                      </div>
+                      <div className="lexis-resultado-glosas">
+                        {v.glosas.map((g, j) => (
+                          <span key={j}>
+                            {g.gloss} <small>[{g.strongs.join(' ')} {g.morfologia.join(' ')}]</small>{' '}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )
+                })}
               </div>
             )}
           </div>
@@ -560,12 +684,7 @@ export function LexisView() {
   )
 }
 
-function criteriosResumen(
-  criterios: Criterio[],
-  alcance: 'todo' | 'AT' | 'NT',
-  libro: string,
-  _locale: string
-): string {
+function criteriosResumen(criterios: Criterio[], alcance: 'todo' | 'AT' | 'NT', libro: string): string {
   const partes = criterios.map((c) => {
     const bits: string[] = []
     if (c.strong) bits.push(c.strong.toUpperCase())

@@ -2348,20 +2348,112 @@ input[type='range'] {
   border-bottom: 1px solid var(--glass-border-soft);
 }
 
-.lexis-verso-ref {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: var(--space-2);
+/* Paralelo dos columnas: original (izq) ⟷ español (der), estilo parabible */
+.lexis-paralelo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 var(--space-5);
 }
 
-.lexis-fuente {
+.lexis-res-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 var(--space-5);
+  margin: 4px 0;
+}
+
+.lexis-col-orig {
+  font-size: 19px;
+  line-height: 2;
+}
+
+.lexis-col-orig.rtl {
+  direction: rtl;
+  text-align: right;
+}
+
+.lexis-col-es {
+  font-size: 14.5px;
+  line-height: 1.75;
+  color: var(--text, inherit);
+}
+
+.lexis-w {
+  cursor: pointer;
+  border-radius: 3px;
+  transition: background 140ms ease;
+}
+
+.lexis-w:hover {
+  background: var(--accent-soft);
+}
+
+.lexis-w.hot {
+  color: #c0392b;
+  font-weight: 700;
+  background: rgba(192, 57, 43, 0.1);
+  padding: 0 2px;
+}
+
+.lexis-w.lukewarm {
+  color: #2e78c2;
+  font-weight: 600;
+}
+
+.lexis-orig-cargando {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.lexis-campos {
+  margin: var(--space-3) 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lexis-campo {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.lexis-campo dt {
   font-size: 10.5px;
   font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.lexis-campo dd {
+  margin: 0;
+  font-size: 14px;
+}
+
+.lexis-strong-dd {
+  font-weight: 700;
   color: var(--accent);
-  border: 1px solid var(--glass-border);
-  border-radius: 6px;
-  padding: 1px 6px;
+}
+
+.lexis-crear {
+  width: 100%;
+  margin: var(--space-2) 0;
+}
+
+.lexis-resultado-ref {
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 0;
+  cursor: pointer;
+}
+
+.lexis-resultado-ref:hover {
+  text-decoration: underline;
 }
 
 .lexis-chips {
