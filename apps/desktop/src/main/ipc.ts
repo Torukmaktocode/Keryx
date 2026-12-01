@@ -14,6 +14,8 @@ import {
   dictEntriesSchema,
   dictLemmaSchema,
   strongsOccurrencesSchema,
+  lexisSearchSchema,
+  lexisCollocationsSchema,
   documentCreateSchema,
   documentIdSchema,
   documentSaveSchema,
@@ -199,6 +201,14 @@ export async function registerIpc(
   register(IPC.dictCoverage, (args) => {
     const req = dictCoverageSchema.parse(args[0])
     return sword.dictCoverage(req.term)
+  })
+  register(IPC.lexisSearch, (args) => {
+    const req = lexisSearchSchema.parse(args[0])
+    return sword.lexisSearch(req)
+  })
+  register(IPC.lexisCollocations, (args) => {
+    const req = lexisCollocationsSchema.parse(args[0])
+    return sword.lexisCollocations(req)
   })
   register(IPC.coalicionBuscar, (args) => {
     const req = coalicionRequestSchema.parse(args[0])

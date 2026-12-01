@@ -1,5 +1,8 @@
 import type {
   BookInfo,
+  LexisCollocationsInput,
+  LexisSearchInput,
+  LexisSearchResult,
   ModuleCoverage,
   Repository,
   SearchOptions,
@@ -159,5 +162,17 @@ export class SwordService {
 
   strongs(key: string): Promise<StrongsEntry | null> {
     return this.provider.strongs(key)
+  }
+
+  /** Lexis: busqueda por rasgos (indice invertido, solo proveedor e-Sword). */
+  async lexisSearch(input: LexisSearchInput): Promise<LexisSearchResult> {
+    if (this.provider.lexisSearch) return this.provider.lexisSearch(input)
+    return { total: 0, truncated: false, versos: [], ms: 0 }
+  }
+
+  /** Lexis: colocaciones de un Strong#. */
+  async lexisCollocations(input: LexisCollocationsInput): Promise<Array<{ gloss: string; count: number }>> {
+    if (this.provider.lexisCollocations) return this.provider.lexisCollocations(input)
+    return []
   }
 }

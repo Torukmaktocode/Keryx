@@ -27,6 +27,7 @@ export type View =
   | 'reader'
   | 'study'
   | 'search'
+  | 'lexis'
   | 'library'
   | 'write'
   | 'templates'
@@ -53,6 +54,9 @@ interface AppState {
   navBook: string
   navChapter: number
   navVerse: number | null
+  /** Historial de navegación del Lector (atrás/adelante, solo libro+capítulo). */
+  navBack: Array<{ book: string; chapter: number }>
+  navForward: Array<{ book: string; chapter: number }>
   /** AST del sermón listo para presentación (vía «Enviar a presentación»). */
   presentationDoc: SermonDocument | null
   /** Cita anclada pendiente de abrir en Estudio (módulo + entrada). */
@@ -68,6 +72,8 @@ interface AppState {
   setSidebarHidden: (value: boolean) => void
   toggleSidebar: () => Promise<void>
   setNav: (book: string, chapter: number, verse?: number) => void
+  navGoBack: () => void
+  navGoForward: () => void
   bootstrap: () => Promise<void>
   refreshModules: () => Promise<void>
   updateSettings: (patch: Partial<AppSettings>) => Promise<void>
@@ -96,6 +102,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   navBook: 'John',
   navChapter: 3,
   navVerse: null,
+  navBack: [],
+  navForward: [],
   presentationDoc: null,
   studyTarget: null,
 
@@ -109,8 +117,43 @@ export const useAppStore = create<AppState>((set, get) => ({
   setSelectedModule: (selectedModule) => set({ selectedModule }),
   setActiveDocumentId: (activeDocumentId) => set({ activeDocumentId }),
   notify: (toast) => set({ toast }),
-  setNav: (navBook, navChapter, navVerse) =>
-    set({ navBook, navChapter, navVerse: navVerse ?? null }),
+  setNav: (navBook, navChapter, navVerse) => {
+    const { navBook: prevBook, navChapter: prevChapter, navBack } = get()
+    const cambio = navBook !== prevBook || navChapter !== prevChapter
+    const nuevaPila = cambio
+      ? [...navBack.slice(-49), { book: prevBook, chapter: prevChapter }]
+      : navBack
+    set({ navBook, navChapter, navVerse: navVerse ?? null, navBack: nuevaPila, navForward: cambio ? [] : get().navForward })
+    if (cambio) {
+      void api.settings.set({ lastRead: { book: navBook, chapter: navChapter } }).catch(() => undefined)
+    }
+  },
+
+  navGoBack: () => {
+    const { navBack, navForward, navBook, navChapter } = get()
+    const previo = navBack.at(-1)
+    if (!previo) return
+    set({
+      navBook: previo.book,
+      navChapter: previo.chapter,
+      navVerse: null,
+      navBack: navBack.slice(0, -1),
+      navForward: [...navForward.slice(-49), { book: navBook, chapter: navChapter }]
+    })
+  },
+
+  navGoForward: () => {
+    const { navBack, navForward, navBook, navChapter } = get()
+    const siguiente = navForward.at(-1)
+    if (!siguiente) return
+    set({
+      navBook: siguiente.book,
+      navChapter: siguiente.chapter,
+      navVerse: null,
+      navForward: navForward.slice(0, -1),
+      navBack: [...navBack.slice(-49), { book: navBook, chapter: navChapter }]
+    })
+  },
   setFullscreen: (fullscreen) => set({ fullscreen }),
 
   toggleFullscreen: async () => {
@@ -145,12 +188,15 @@ export const useAppStore = create<AppState>((set, get) => ({
       ])
       const annotated = annotateProfiles(modules)
       const bibliaBase = preferirBibliaBase(annotated)
+      const ultima = settings.lastRead
       set({
         engine,
         settings,
         modules: annotated,
         selectedModule: get().selectedModule || bibliaBase?.name || modules[0]?.name || '',
         sidebarHidden: settings.sidebarHidden ?? false,
+        navBook: ultima?.book && annotated.some((m) => m.category === 'Bible') ? ultima.book : get().navBook,
+        navChapter: ultima?.chapter && ultima.chapter > 0 ? ultima.chapter : get().navChapter,
         version,
         ready: true
       })

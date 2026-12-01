@@ -16,6 +16,7 @@ const ITEMS: { id: View; icon: IconName }[] = [
   { id: 'reader', icon: 'reader' },
   { id: 'study', icon: 'study' },
   { id: 'search', icon: 'search' },
+  { id: 'lexis', icon: 'lexis' },
   { id: 'assistant', icon: 'spark' },
   { id: 'inspiration', icon: 'star' },
   { id: 'oracion', icon: 'spark' },

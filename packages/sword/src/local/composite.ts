@@ -1,5 +1,8 @@
 import type {
   BookInfo,
+  LexisCollocationsInput,
+  LexisSearchInput,
+  LexisSearchResult,
   ModuleCoverage,
   Repository,
   SearchOptions,
@@ -202,5 +205,19 @@ export class CompositeSwordProvider implements SwordProvider {
       if (entry) return entry
     }
     return null
+  }
+
+  async lexisSearch(input: LexisSearchInput): Promise<LexisSearchResult> {
+    for (const provider of this.providers) {
+      if (provider.lexisSearch) return await provider.lexisSearch(input)
+    }
+    return { total: 0, truncated: false, versos: [], ms: 0 }
+  }
+
+  async lexisCollocations(input: LexisCollocationsInput): Promise<Array<{ gloss: string; count: number }>> {
+    for (const provider of this.providers) {
+      if (provider.lexisCollocations) return await provider.lexisCollocations(input)
+    }
+    return []
   }
 }

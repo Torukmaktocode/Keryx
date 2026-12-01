@@ -37,6 +37,37 @@ export interface Repository {
   lastUpdated?: string
 }
 
+/* ============================== Lexis ============================== */
+
+/** Palabra resaltada (hot) o texto del verso (lukewarm = contexto). */
+export interface LexisParte {
+  text: string
+  hot: boolean
+}
+
+export interface LexisVerso {
+  book: string
+  chapter: number
+  verse: number
+  /** Verso limpio (sin <num>) con las palabras que cumplen marcadas hot. */
+  partes: LexisParte[]
+  /** Gloss de las palabras que cumplieron (para export y fichas). */
+  glosas: Array<{ gloss: string; strongs: string[]; morfologia: string[] }>
+}
+
+export interface LexisSearchResult {
+  total: number
+  truncated: boolean
+  versos: LexisVerso[]
+  /** ms de búsqueda real (índice invertido en memoria, 0 tokens). */
+  ms: number
+}
+
+export interface LexisCollocation {
+  gloss: string
+  count: number
+}
+
 export interface Verse {
   book: string
   chapter: number
@@ -134,6 +165,8 @@ export interface AppSettings {
   deepSermon: boolean
   /** Traducción en tiempo real del contenido ('off' o código BCP-47 corto). */
   translateLocale: string
+  /** Última lectura del Lector (se restaura al abrir la app). */
+  lastRead?: { book: string; chapter: number }
   /** Layout del modo Estudio (plantilla, paneles, anchos, sincronia). */
   study: StudyLayout
   /** Plantillas propias del usuario definidas en la vista Plantillas. */

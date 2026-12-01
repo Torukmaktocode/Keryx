@@ -823,13 +823,6 @@
   margin-bottom: var(--space-3);
 }
 
-.study-panes {
-  display: grid;
-  grid-template-columns: 1.2fr 1fr 1fr;
-  gap: var(--space-4);
-  align-items: stretch;
-}
-
 /* ===== Estudio: layout flexible con separadores ===== */
 .study-flex {
   display: flex;
@@ -1426,10 +1419,6 @@
 }
 
 @media (max-width: 1100px) {
-  .study-panes {
-    grid-template-columns: 1fr;
-  }
-
   .pane {
     height: auto;
     max-height: calc(100vh - 190px);
@@ -2214,6 +2203,484 @@ input[type='range'] {
   width: 12px;
   height: 12px;
   border-width: 2px;
+}
+
+/* ===== Estudio: estados de carga, error y micro-feedback ===== */
+.skeleton-verses {
+  padding: 4px 0;
+}
+
+.skeleton-line {
+  height: 13px;
+  border-radius: 6px;
+  margin: 14px 0;
+  background: linear-gradient(90deg, var(--border) 25%, var(--glass-strong) 50%, var(--border) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.2s linear infinite;
+}
+
+.skeleton-line.w0 { width: 92%; }
+.skeleton-line.w1 { width: 76%; }
+.skeleton-line.w2 { width: 85%; }
+
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-line {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
+.pane-error {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+  background: var(--glass-soft);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.pane-error p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--danger);
+}
+
+@keyframes pulseWord {
+  0% { background-color: transparent; }
+  25% { background-color: var(--accent-soft); }
+  100% { background-color: transparent; }
+}
+
+.pulse-word {
+  animation: pulseWord 900ms ease;
+  border-radius: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse-word {
+    animation: none;
+    background-color: var(--accent-soft);
+  }
+}
+
+/* Indicador de sincronía clicable (fijar/liberar panel) */
+.pane-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  margin-left: -8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pane-sync:hover {
+  background: var(--glass-soft);
+}
+
+/* Ficha de exégesis BDAG-lite dentro del panel diccionario */
+.bdag-flyout {
+  margin-top: 10px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  background: var(--glass-soft);
+  backdrop-filter: var(--glass-filter-soft);
+  padding: 8px 10px;
+  box-shadow: var(--glass-highlight-soft);
+}
+
+.bdag-flyout-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.bdag-flyout-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* ===== Lexis: lenguas originales (griego NT + hebreo AT) ===== */
+.lexis .view-title .lexis-sub {
+  font-size: 0.62em;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.lexis-body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.lexis-flex {
+  display: flex;
+  gap: var(--space-4);
+  height: 100%;
+  min-height: 0;
+}
+
+.lexis-versos {
+  flex: 1;
+  overflow-y: auto;
+  min-width: 0;
+}
+
+.lexis-verso {
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--glass-border-soft);
+}
+
+.lexis-verso-ref {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: var(--space-2);
+}
+
+.lexis-fuente {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent);
+  border: 1px solid var(--glass-border);
+  border-radius: 6px;
+  padding: 1px 6px;
+}
+
+.lexis-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lexis-token {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 6px 10px;
+  border: 1px solid var(--glass-border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--glass-soft);
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.lexis-token:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.lexis-original {
+  font-size: 19px;
+  line-height: 1.4;
+}
+
+.lexis-verso .lexis-token .lexis-original {
+  font-size: 18px;
+}
+
+.lexis-glosa {
+  font-size: 12px;
+  color: var(--muted);
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lexis-strong {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.lexis-glosa-fila {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.lexis-texto-es {
+  margin: 8px 0 0;
+  color: var(--text, inherit);
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+
+.lexis-ficha {
+  width: 330px;
+  flex: 0 0 330px;
+  align-self: flex-start;
+  position: sticky;
+  top: 0;
+  max-height: calc(100vh - 200px);
+  overflow-y: auto;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  background: var(--glass-strong);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-highlight-soft);
+  padding: var(--space-4);
+}
+
+.lexis-ficha-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-2);
+}
+
+.lexis-ficha-ref {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.lexis-ficha-palabra {
+  font-size: 34px;
+  line-height: 1.3;
+  margin: var(--space-2) 0;
+}
+
+.lexis-translit {
+  font-size: 14px;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.lexis-ficha-glosa {
+  font-size: 16px;
+  font-weight: 700;
+  margin: var(--space-2) 0;
+}
+
+.lexis-strong-big {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.lexis-morf {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: var(--space-2) 0;
+}
+
+.lexis-rasgo {
+  font-size: 11px;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  padding: 2px 8px;
+  color: var(--muted);
+}
+
+.lexis-ref-line {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin: 2px 0;
+}
+
+.lexis-strong-def {
+  margin: var(--space-3) 0;
+}
+
+.lexis-strong-def h4 {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  margin: 0 0 4px;
+}
+
+.lexis-strong-def p {
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 0;
+  color: var(--muted);
+}
+
+.lexis-estudio {
+  width: 100%;
+  margin-top: var(--space-2);
+}
+
+.lexis-busqueda {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  overflow-y: auto;
+  height: 100%;
+}
+
+.lexis-builder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.lexis-criterio {
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  background: var(--glass-soft);
+  padding: 10px 12px;
+}
+
+.lexis-criterio.invertido {
+  border-style: dashed;
+  border-color: var(--danger);
+}
+
+.lexis-criterio-head {
+  display: flex;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.lexis-criterio-n {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.lexis-criterio-body {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.lexis-rasgos-panel {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--glass-border-soft);
+  padding-top: 8px;
+}
+
+.lexis-rasgos-grupo label {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.lexis-rasgos-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+.lexis-alcance {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.lexis-colocaciones h4,
+.lexis-resultados h4 {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  margin: 0 0 6px;
+}
+
+.lexis-total {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin: 0 0 8px;
+}
+
+.lexis-resultado {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--glass-border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--glass-soft);
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  transition: border-color 160ms ease;
+}
+
+.lexis-resultado:hover {
+  border-color: var(--accent);
+}
+
+.lexis-resultado-ref {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.lexis-resultado-texto {
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+
+.lexis-hot {
+  background: var(--accent-soft);
+  font-weight: 700;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+.lexis-resultado-glosas {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.lexis-resultado-glosas small {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+@media (max-width: 1100px) {
+  .lexis-flex {
+    flex-direction: column;
+  }
+
+  .lexis-ficha {
+    width: 100%;
+    flex: none;
+    position: static;
+    max-height: 40vh;
+  }
 }
 
 @keyframes spin {

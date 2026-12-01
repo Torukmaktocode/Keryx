@@ -22,6 +22,8 @@ import type {
   CoalicionRequest,
   GlosarioPar,
   GlosarioRequest,
+  LexisCollocationsInput,
+  LexisSearchInput,
   LenguaEstado,
   PresentationSaveInput,
   TranslateBatchInput,
@@ -29,6 +31,7 @@ import type {
   TranslateRequestInput,
   VersoBatchInput
 } from './schemas'
+import type { LexisSearchResult } from './types'
 
 export interface EngineInfo {
   kind: 'native' | 'local' | 'demo'
@@ -117,6 +120,10 @@ export interface KeryxApi {
   }
   coalicion: {
     buscar(req: CoalicionRequest): Promise<Result<CoalicionItem[]>>
+  }
+  lexis: {
+    search(req: LexisSearchInput): Promise<Result<LexisSearchResult>>
+    collocations(req: LexisCollocationsInput): Promise<Result<Array<{ gloss: string; count: number }>>>
   }
   documents: {
     list(): Promise<Result<DocumentMeta[]>>

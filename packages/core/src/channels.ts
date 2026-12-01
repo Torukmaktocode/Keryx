@@ -35,6 +35,9 @@ export const IPC = {
   coalicionBuscar: 'coalicion:buscar',
   bibleStrongsOccurrences: 'bible:strongs-occurrences',
 
+  lexisSearch: 'lexis:search',
+  lexisCollocations: 'lexis:collocations',
+
   documentsList: 'documents:list',
   documentsGet: 'documents:get',
   documentsSave: 'documents:save',

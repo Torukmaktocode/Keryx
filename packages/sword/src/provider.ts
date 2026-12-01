@@ -1,5 +1,8 @@
 import type {
   BookInfo,
+  LexisCollocationsInput,
+  LexisSearchInput,
+  LexisSearchResult,
   ModuleCoverage,
   Repository,
   SearchOptions,
@@ -49,4 +52,8 @@ export interface SwordProvider {
   /** Indice de temas de un modulo diccionario o libro (e-Sword/Local). */
   dictEntries(module: string, prefix: string, limit?: number): Promise<Array<{ topic: string }>>
   strongs(key: string): Promise<StrongsEntry | null>
+  /** Lexis: busqueda por rasgos sobre el indice invertido (opcional; solo e-Sword). */
+  lexisSearch?(input: LexisSearchInput): Promise<LexisSearchResult>
+  /** Lexis: colocaciones de un Strong# (opcional; solo e-Sword). */
+  lexisCollocations?(input: LexisCollocationsInput): Promise<Array<{ gloss: string; count: number }>>
 }

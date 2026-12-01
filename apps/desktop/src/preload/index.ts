@@ -49,6 +49,10 @@ const api: KeryxApi = {
   coalicion: {
     buscar: (req) => invoke(IPC.coalicionBuscar, req)
   },
+  lexis: {
+    search: (req) => invoke(IPC.lexisSearch, req),
+    collocations: (req) => invoke(IPC.lexisCollocations, req)
+  },
   documents: {
     list: () => invoke(IPC.documentsList),
     get: (id) => invoke(IPC.documentsGet, { id }),

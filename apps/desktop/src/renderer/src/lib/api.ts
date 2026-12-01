@@ -5,6 +5,9 @@ import type {
   AppSettings,
   CoalicionItem,
   Document,
+  LexisCollocationsInput,
+  LexisSearchInput,
+  LexisSearchResult,
   ModuleCoverage,
   Result,
   SearchOptions,
@@ -112,6 +115,12 @@ export const api = {
   coalicion: {
     buscar: (req: { consulta: string; limite?: number }): Promise<CoalicionItem[]> =>
       raw.coalicion ? unwrap(raw.coalicion.buscar(req)) : Promise.resolve([])
+  },
+  lexis: {
+    search: (req: LexisSearchInput): Promise<LexisSearchResult> =>
+      raw.lexis ? unwrap(raw.lexis.search(req)) : Promise.resolve({ total: 0, truncated: false, versos: [], ms: 0 }),
+    collocations: (req: LexisCollocationsInput): Promise<Array<{ gloss: string; count: number }>> =>
+      raw.lexis ? unwrap(raw.lexis.collocations(req)) : Promise.resolve([])
   },
   documents: {
     list: (): Promise<DocumentMeta[]> => unwrap(raw.documents.list()),

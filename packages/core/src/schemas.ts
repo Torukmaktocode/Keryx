@@ -179,6 +179,9 @@ export const settingsPatchSchema = z.object({
   aiApiKey: z.string().optional(),
   bibliotecaEnabled: z.boolean().optional(),
   showStrongs: z.boolean().optional(),
+  lastRead: z
+    .object({ book: z.string().min(1), chapter: z.number().int().positive() })
+    .optional(),
   deepSermon: z.boolean().optional(),
   translateLocale: z
     .enum(['off', 'es', 'en', 'pt', 'it', 'fr', 'de', 'zh', 'qu', 'gn', 'arn', 'ay', 'bn', 'nah', 'yua'])
@@ -335,7 +338,28 @@ export const strongsOccurrencesSchema = z.object({
   limit: z.number().int().positive().max(2000).optional()
 })
 
+export const lexisTermSchema = z.object({
+  strong: z.string().regex(/^[GH]\d{1,5}$/).optional(),
+  texto: z.string().min(1).max(40).optional(),
+  rasgos: z.array(z.string().min(1).max(24)).max(8).optional(),
+  invertir: z.boolean().optional()
+})
+
+export const lexisSearchSchema = z.object({
+  terminos: z.array(lexisTermSchema).min(1).max(4),
+  alcance: z.enum(['todo', 'AT', 'NT']).default('todo'),
+  libro: z.string().min(1).max(8).optional(),
+  limite: z.number().int().positive().max(1000).optional()
+})
+
+export const lexisCollocationsSchema = z.object({
+  strong: z.string().regex(/^[GH]\d{1,5}$/),
+  limite: z.number().int().positive().max(60).optional()
+})
+
 export type DictLookupInput = z.infer<typeof dictLookupSchema>
+export type LexisSearchInput = z.infer<typeof lexisSearchSchema>
+export type LexisCollocationsInput = z.infer<typeof lexisCollocationsSchema>
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>
 export type AiChatInput = z.infer<typeof aiChatSchema>
 export type FullscreenInput = z.infer<typeof fullscreenSchema>
