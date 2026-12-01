@@ -25,6 +25,10 @@ const morfDe = (contenido: string): string => {
 export const etiquetasDeMorfologia = (crudo: string): string[] =>
   crudo ? etiquetasMorfologia(crudo) : []
 
+/** Limpia la glosa del interlineal: viñetas, comillas y basura tipográfica. */
+const limpiarGlosaNA = (glosa: string): string =>
+  glosa.replace(/^[«»*"•·\s]+|[«»*"•·\s]+$/g, '').trim()
+
 /** Interlineal griego (NT): tripletes `<grk>…</grk> <num>G…:MORF</num> <blu>…</blu>`. */
 export function parseInterlinearNA(html: string): TokenInterlinear[] {
   const tokens: TokenInterlinear[] = []
@@ -33,7 +37,7 @@ export function parseInterlinearNA(html: string): TokenInterlinear[] {
   while (m) {
     const original = (m[1] ?? '').trim()
     const contenido = m[2] ?? ''
-    const gloss = (m[3] ?? '').trim()
+    const gloss = limpiarGlosaNA(m[3] ?? '')
     const strong = strongDe(contenido)
     const morf = morfDe(contenido)
     if (original || gloss) {

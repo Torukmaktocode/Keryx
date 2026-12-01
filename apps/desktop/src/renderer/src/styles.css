@@ -2388,6 +2388,14 @@ input[type='range'] {
   background: var(--accent-soft);
 }
 
+/* palabra seleccionada en el visor (marca acento cafe del tema) */
+.lexis-w.seleccionada {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
 .lexis-w.hot {
   color: #c0392b;
   font-weight: 700;

@@ -34,6 +34,8 @@ interface Ficha {
   book: string
   chapter: number
   verse: number
+  /** indice del token dentro del verso (para resaltar la palabra seleccionada). */
+  tokenIndex: number
 }
 
 interface Criterio {
@@ -162,8 +164,8 @@ export function LexisView() {
     if (tab === 'visor') void cargarCapitulo()
   }, [tab, cargarCapitulo])
 
-  const abrirFicha = (token: TokenInterlinear, verse: number): void => {
-    setFicha({ token, book: navBook, chapter: navChapter, verse })
+  const abrirFicha = (token: TokenInterlinear, verse: number, tokenIndex: number): void => {
+    setFicha({ token, book: navBook, chapter: navChapter, verse, tokenIndex })
     const strong = token.strongs[0]
     if (strong) {
       setStrongDef(null)
@@ -178,11 +180,13 @@ export function LexisView() {
 
   const crearTerminoDe = (token: TokenInterlinear): void => {
     const etiquetas = etiquetasDeMorfologia(token.morfologia[0] ?? '')
+    // SIN texto: la glosa del interlineal (NA/BHS) difiere de la glosa del
+    // indice (RV60-Strong) — emparejarlas haria la busqueda siempre 0.
     setCriterios([
       {
         id: Date.now(),
         strong: token.strongs[0] ?? '',
-        texto: token.gloss ?? '',
+        texto: '',
         rasgos: etiquetas.filter((e) => e && RASGOS_VALIDAS.has(e)),
         invertir: false
       }
@@ -368,12 +372,12 @@ export function LexisView() {
                             {tokens.map((tok, i) => (
                               <span
                                 key={`${verse}-${i}`}
-                                className="lexis-w"
+                                className={`lexis-w ${ficha?.verse === verse && ficha?.tokenIndex === i ? 'seleccionada' : ''}`}
                                 role="button"
                                 tabIndex={0}
                                 title={`${tok.gloss} · ${tok.strongs.join(' ')} ${etiquetasDeMorfologia(tok.morfologia[0] ?? '').join(' · ')}`}
-                                onClick={() => abrirFicha(tok, verse)}
-                                onKeyDown={(e) => e.key === 'Enter' && abrirFicha(tok, verse)}
+                                onClick={() => abrirFicha(tok, verse, i)}
+                                onKeyDown={(e) => e.key === 'Enter' && abrirFicha(tok, verse, i)}
                               >
                                 {tok.original || tok.gloss}{' '}
                               </span>

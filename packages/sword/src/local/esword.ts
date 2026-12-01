@@ -1087,13 +1087,22 @@ export class EswordProvider implements SwordProvider {
 
   private lemmaCache = new Map<string, Map<string, string>>()
 
-  // entidades HTML con nombres griegos que usan los lexicos Biblioteca Hispana
+  // entidades HTML con nombres griegos y latinos que usan los lexicos Biblioteca Hispana
   private static greekEntities: Record<string, string> = {
     alpha: '\u03b1', beta: '\u03b2', gamma: '\u03b3', delta: '\u03b4', epsilon: '\u03b5',
     zeta: '\u03b6', eta: '\u03b7', theta: '\u03b8', iota: '\u03b9', kappa: '\u03ba',
     lambda: '\u03bb', mu: '\u03bc', nu: '\u03bd', xi: '\u03be', omicron: '\u03bf',
     pi: '\u03c0', rho: '\u03c1', sigma: '\u03c3', sigmaf: '\u03c2', tau: '\u03c4',
     upsilon: '\u03c5', phi: '\u03c6', chi: '\u03c7', psi: '\u03c8', omega: '\u03c9',
+    aacute: '\u00e1', eacute: '\u00e9', iacute: '\u00ed', oacute: '\u00f3', uacute: '\u00fa',
+    Aacute: '\u00c1', Eacute: '\u00c9', Iacute: '\u00cd', Oacute: '\u00d3', Uacute: '\u00da',
+    ntilde: '\u00f1', Ntilde: '\u00d1', agrave: '\u00e0', egrave: '\u00e8', igrave: '\u00ec',
+    ograve: '\u00f2', ugrave: '\u00f9', acirc: '\u00e2', ecirc: '\u00ea', icirc: '\u00ee',
+    ocirc: '\u00f4', ucirc: '\u00fb', atilde: '\u00e3', otilde: '\u00f5', auml: '\u00e4',
+    euml: '\u00eb', iuml: '\u00ef', ouml: '\u00f6', uuml: '\u00fc', szlig: '\u00df',
+    iexcl: '\u00a1', iquest: '\u00bf', hellip: '\u2026', mdash: '\u2014', ndash: '\u2013',
+    ldquo: '\u201c', rdquo: '\u201d', lsquo: '\u2018', rsquo: '\u2019', bull: '\u2022',
+    middot: '\u00b7', deg: '\u00b0', sect: '\u00a7', para: '\u00b6', apos: '\u0027',
     nbsp: ' ', laquo: '\u00ab', raquo: '\u00bb', quot: '\u0022', amp: '\u0026'
   }
 
