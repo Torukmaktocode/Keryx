@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useI18n } from '@keryx/i18n'
 import { api } from '../lib/api'
 import { plainText } from '../lib/traductor'
@@ -29,6 +29,7 @@ export function CommentaryAccordion({ module, book, chapter, verse, onSelectVers
   const [loading, setLoading] = useState(false)
   const bodyRef = useRef<HTMLDivElement>(null)
   const req = useRef(0)
+  const baseId = useId()
 
   useEffect(() => {
     const my = ++req.current
@@ -95,21 +96,25 @@ export function CommentaryAccordion({ module, book, chapter, verse, onSelectVers
             <div key={v} className={`comment-item ${open ? 'open' : ''}`}>
               <button
                 className="comment-head"
+                aria-expanded={open}
+                aria-controls={open ? `${baseId}-body-${v}` : undefined}
                 onClick={() => {
                   setOpenVerse(open ? null : v)
                   if (v > 0) onSelectVerse(v)
                 }}
               >
                 <span className="comment-ref">{v === 0 ? t('study.commentary.intro') : `v. ${v}`}</span>
-                <span className={`comment-dot ${v === verse ? 'active' : ''}`} />
+                <span className={`comment-dot ${v === verse ? 'active' : ''}`} aria-hidden />
               </button>
               {open && (
-                <div className="comment-body scripture">
+                <div className="comment-body scripture" id={`${baseId}-body-${v}`}>
                   {content[v] ? (
                     <TextoTraducido html={content[v]} plain={plainText(content[v])} lang={moduleLang} />
                   ) : loading ? (
-                    <div className="empty">
-                      <span className="spinner" />
+                    <div className="skeleton-verses" aria-hidden>
+                      {Array.from({ length: 3 }, (_, i) => (
+                        <div key={i} className={`skeleton-line w${i % 3}`} />
+                      ))}
                     </div>
                   ) : null}
                 </div>

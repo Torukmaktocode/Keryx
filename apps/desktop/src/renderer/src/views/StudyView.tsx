@@ -7,6 +7,7 @@
   type MouseEvent as ReactMouseEvent,
   type ReactNode
 } from 'react'
+
 import { useI18n, type TranslationKey } from '@keryx/i18n'
 import {
   STUDY_TEMPLATES,
@@ -27,53 +28,17 @@ import { HermeneuticPanel } from '../components/HermeneuticPanel'
 import { PaneShell } from '../components/PaneShell'
 import { PaneSplitter } from '../components/PaneSplitter'
 import { CommentaryAccordion } from '../components/CommentaryAccordion'
+import { ExegesisCard } from '../components/ExegesisCard'
 import { TextoTraducido } from '../components/TextoTraducido'
 import { TituloTraducido } from '../components/TituloTraducido'
 import { plainText, precalentarOtrosIdiomas, traducirLoteMulti } from '../lib/traductor'
 import { PassageGuide } from '../components/PassageGuide'
 import { applyTemplate, normalizedWidths, resizePanes, resetPanePair, PANE_LABELS } from '../lib/studyLayout'
+import { extractStrongs, wordUnderClick } from '../lib/palabraClic'
 
 const PANE_KINDS: StudyPaneKind[] = ['bible', 'commentary', 'dictionary', 'book']
 
 const stripTags = (value: string): string => value.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
-
-const extractStrongs = (html: string): string[] => {
-  const found = new Set<string>()
-  for (const match of html.matchAll(/data-strong="([GH]\d{1,6})"/gi)) found.add(match[1].toUpperCase())
-  return [...found]
-}
-
-/** Palabra bajo el cursor usando CaretPosition (barra/problemas de seleccion). */
-function wordUnderClick(event: ReactMouseEvent): string {
-  const target = event.target as HTMLElement
-  if (target.closest('w[data-strong]') || target.closest('.verse-num')) return ''
-  const doc = document as Document & {
-    caretRangeFromPoint?: (x: number, y: number) => Range | null
-    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null
-  }
-  let node: Text | null = null
-  let offset = 0
-  if (doc.caretRangeFromPoint) {
-    const range = doc.caretRangeFromPoint(event.clientX, event.clientY)
-    if (range && range.startContainer.nodeType === Node.TEXT_NODE) {
-      node = range.startContainer as Text
-      offset = range.startOffset
-    }
-  } else if (doc.caretPositionFromPoint) {
-    const pos = doc.caretPositionFromPoint(event.clientX, event.clientY)
-    if (pos) {
-      node = pos.offsetNode as Text
-      offset = pos.offset
-    }
-  }
-  if (!node) return ''
-  const text = node.textContent ?? ''
-  const before = text.slice(0, offset)
-  const after = text.slice(offset)
-  const head = before.match(/[\p{L}\p{N}'’áéíóúñÁÉÍÓÚÑüÜ-]+$/u)?.[0] ?? ''
-  const tail = after.match(/^[\p{L}\p{N}'’áéíóúñÁÉÍÓÚÑüÜ-]+/u)?.[0] ?? ''
-  return (head + tail).replace(/^['’\-—]+|['’\-—,.;:!?]+$/g, '')
-}
 
 /** Modulo efectivo: preferencia del layout si existe; si no, el primero disponible. */
 function effective(list: { name: string }[], wanted: string | undefined): string {
@@ -233,6 +198,9 @@ export function StudyView() {
 
   const [verses, setVerses] = useState<Verse[]>([])
   const [selectedVerse, setSelectedVerse] = useState(1)
+  const [versesLoading, setVersesLoading] = useState(true)
+  const [bibleError, setBibleError] = useState(false)
+  const [exegesis, setExegesis] = useState<{ code: string; word: string; definition: string | null } | null>(null)
   const translateLocale = useAppStore((s) => s.settings.translateLocale)
 
   const [tab, setTab] = useState<'panes' | 'hermeneutics' | 'guia'>('panes')
@@ -388,13 +356,24 @@ export function StudyView() {
     else setSelectedVerse(1)
   }, [navVerse])
 
-  useEffect(() => {
+  const loadChapter = useCallback((): void => {
     if (!bibleModule) return
+    setVersesLoading(true)
+    setBibleError(false)
     api.bible
       .chapter({ module: bibleModule, book, chapter })
-      .then(setVerses)
-      .catch(() => setVerses([]))
+      .then((list) => {
+        setVerses(list)
+        setVersesLoading(false)
+      })
+      .catch(() => {
+        setVerses([])
+        setVersesLoading(false)
+        setBibleError(true)
+      })
   }, [bibleModule, book, chapter])
+
+  useEffect(loadChapter, [loadChapter])
 
   useEffect(() => {
     if (verses.length && !verses.some((v) => v.verse === selectedVerse)) {
@@ -437,6 +416,10 @@ export function StudyView() {
     const handler = (e: KeyboardEvent): void => {
       const tag = (e.target as HTMLElement)?.tagName
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return
+      if (e.key === 'Escape') {
+        setExegesis(null)
+        return
+      }
       if (e.key === 'ArrowDown') {
         e.preventDefault()
         setSelectedVerse((v) => Math.min(v + 1, verses.length ? verses[verses.length - 1].verse : v))
@@ -509,17 +492,39 @@ export function StudyView() {
     void lookup(selected.replace(/[.,;:!?¡¿"«»()[\]]+$/g, ''))
   }
 
+  /** Flash sutil sobre el elemento consultado: la palabra/Strong# responde al clic. */
+  const pulse = (el: Element | null | undefined): void => {
+    if (!el || !(el instanceof HTMLElement)) return
+    el.classList.remove('pulse-word')
+    void el.offsetWidth
+    el.classList.add('pulse-word')
+    window.setTimeout(() => el.classList.remove('pulse-word'), 900)
+  }
+
+  const openExegesis = (code: string, word: string): void => {
+    setExegesis({ code, word, definition: null })
+    api.dict
+      .strongs(code)
+      .then((entry) => setExegesis((prev) => (prev?.code === code ? { ...prev, definition: entry?.definition ?? null } : prev)))
+      .catch(() => setExegesis((prev) => (prev?.code === code ? prev : null)))
+  }
+
   const handleVerseClick = (event: ReactMouseEvent<HTMLDivElement>): void => {
     const target = event.target as HTMLElement
-    const strong = target.closest('w[data-strong]')?.getAttribute('data-strong')
+    const strongEl = target.closest('w[data-strong]')
+    const strong = strongEl?.getAttribute('data-strong')
     if (strong) {
+      pulse(strongEl)
       void lookup(strong)
+      openExegesis(strong, strongEl?.textContent ?? '')
       return
     }
     // clic sobre una palabra del texto: la busca en el diccionario activo
     const word = wordUnderClick(event)
     if (word && word.length >= 2 && /[A-Za-zÀ-ÿ]/.test(word)) {
+      pulse(target.closest('.verse')?.querySelector(`[data-word]`) ?? target)
       void lookup(word)
+      setExegesis(null)
     }
     const verseEl = target.closest('.verse')
     const num = Number(verseEl?.querySelector('.verse-num')?.textContent)
@@ -564,6 +569,13 @@ export function StudyView() {
           onClick={handleVerseClick}
           title={t('study.wordHint')}
         >
+          {verses.length === 0 && versesLoading && (
+            <div className="skeleton-verses" aria-hidden>
+              {Array.from({ length: 6 }, (_, i) => (
+                <div key={i} className={`skeleton-line w${i % 3}`} />
+              ))}
+            </div>
+          )}
           {verses.map((verse) => (
             <div key={verse.verse}>
               {verse.heading && (
@@ -581,8 +593,16 @@ export function StudyView() {
               </div>
             </div>
           ))}
-          {verses.length === 0 && (
+          {verses.length === 0 && !versesLoading && !bibleError && (
             <p className="empty">{t('reader.noText', { module: bibleModule })}</p>
+          )}
+          {bibleError && !versesLoading && (
+            <div className="pane-error" role="alert">
+              <p>{t('study.loadError')}</p>
+              <button className="btn small" onClick={loadChapter}>
+                {t('common.retry')}
+              </button>
+            </div>
           )}
         </div>
       )
@@ -616,9 +636,37 @@ export function StudyView() {
               {dictLoading ? t('study.searching') : t('common.search')}
             </button>
           </div>
+          {exegesis && (
+            <div className="bdag-flyout">
+              <div className="bdag-flyout-head">
+                <span className="bdag-flyout-title">
+                  {exegesis.code} · {t('study.exegesis')}
+                </span>
+                <button
+                  className="btn small ghost"
+                  title={t('common.close')}
+                  onClick={() => setExegesis(null)}
+                >
+                  ✕
+                </button>
+              </div>
+              <ExegesisCard
+                code={exegesis.code}
+                word={exegesis.word}
+                definition={exegesis.definition}
+                modules={modules}
+                onOpenRef={(refBook, refChapter, refVerse) => {
+                  void setNav(refBook, refChapter, refVerse)
+                }}
+                onSend={(md) => void sendToWriting(md, `Exégesis ${exegesis.code}`)}
+              />
+            </div>
+          )}
           {dictLoading && (
-            <div className="empty">
-              <span className="spinner" />
+            <div className="skeleton-verses" aria-hidden>
+              {Array.from({ length: 5 }, (_, i) => (
+                <div key={i} className={`skeleton-line w${i % 3}`} />
+              ))}
             </div>
           )}
           {!dictLoading && dictResult && (
@@ -650,6 +698,7 @@ export function StudyView() {
               <button
                 key={item.module}
                 className={`coverage-chip ${commentaryModule === item.module ? 'active' : ''}`}
+                aria-pressed={commentaryModule === item.module}
                 title={`${item.module} — ${item.hits} ${item.hits === 1 ? 'verso' : 'versos'}`}
                 onClick={() => setPaneModule('commentary', item.module)}
               >
@@ -670,6 +719,7 @@ export function StudyView() {
               <button
                 key={item.module}
                 className={`coverage-chip dict ${dictModule === item.module ? 'active' : ''}`}
+                aria-pressed={dictModule === item.module}
                 title={item.module}
                 onClick={() => setPaneModule('dictionary', item.module)}
               >

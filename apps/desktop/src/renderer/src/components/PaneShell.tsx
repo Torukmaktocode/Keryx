@@ -48,8 +48,15 @@ export function PaneShell({
     const onDoc = (event: globalThis.MouseEvent): void => {
       if (!menuRef.current?.contains(event.target as Node)) setOpen(false)
     }
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setOpen(false)
+    }
     document.addEventListener('click', onDoc)
-    return () => document.removeEventListener('click', onDoc)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('click', onDoc)
+      document.removeEventListener('keydown', onKey)
+    }
   }, [open])
 
   const iconFor = (k: StudyPaneKind): IconKey =>
@@ -81,17 +88,20 @@ export function PaneShell({
           <button
             className="btn small ghost"
             title={t('study.menu.title')}
+            aria-haspopup="menu"
+            aria-expanded={open}
             onClick={() => setOpen((v) => !v)}
           >
             <Icon name="menu" size={15} />
           </button>
           {open && (
-            <div className="pane-menu-pop">
+            <div className="pane-menu-pop" role="menu">
               <label className="pane-menu-title">{t('study.menu.changeType')}</label>
               {PANE_KINDS.map((k) => (
                 <button
                   key={k}
                   className={`pane-menu-item ${k === kind ? 'active' : ''}`}
+                  role="menuitem"
                   onClick={() => {
                     onChangeKind(k)
                     setOpen(false)
@@ -102,11 +112,11 @@ export function PaneShell({
                 </button>
               ))}
               <div className="pane-menu-sep" />
-              <button className="pane-menu-item" onClick={() => { onToggleSync(); setOpen(false) }}>
+              <button className="pane-menu-item" role="menuitem" onClick={() => { onToggleSync(); setOpen(false) }}>
                 <Icon name="pin" size={14} />
                 {sync ? t('study.menu.unpin') : t('study.menu.pin')}
               </button>
-              <button className="pane-menu-item danger" onClick={() => { onClose(); setOpen(false) }}>
+              <button className="pane-menu-item danger" role="menuitem" onClick={() => { onClose(); setOpen(false) }}>
                 <Icon name="close" size={14} />
                 {t('study.menu.close')}
               </button>
@@ -115,8 +125,18 @@ export function PaneShell({
         </div>
       </div>
       <div className="pane-ref">
-        <span className={`verse-mark ${sync ? 'synced' : 'pinned-off'}`} />
-        {refLabel}
+        <button
+          type="button"
+          className={`pane-sync ${sync ? 'synced' : ''}`}
+          aria-pressed={!sync}
+          aria-label={sync ? t('study.menu.unpin') : t('study.menu.pin')}
+          title={sync ? t('study.menu.unpin') : t('study.menu.pin')}
+          onClick={onToggleSync}
+        >
+          <span className={`verse-mark ${sync ? 'synced' : 'pinned-off'}`} />
+          {!sync && <Icon name="pin" size={11} />}
+          {sync ? refLabel : `${refLabel} · ${t('study.menu.pinned')}`}
+        </button>
       </div>
       {children}
     </section>
