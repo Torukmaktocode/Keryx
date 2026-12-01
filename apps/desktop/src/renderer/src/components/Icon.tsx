@@ -22,8 +22,40 @@ export type IconName =
   | 'fullscreen-exit'
   | 'pin'
   | 'close'
+  | 'swap'
+  | 'history-back'
+  | 'history-forward'
+  | 'lexis'
 
 const PATHS: Record<IconName, JSX.Element> = {
+  lexis: (
+    <>
+      <path d="M4 6h6" />
+      <path d="M14 6h6" />
+      <path d="M7 3v3c0 4-1.5 7-4 9" />
+      <path d="M17 3v6c0 6 1.5 9 3 11" />
+      <path d="M5.5 9H8.5" />
+      <path d="M14 12h6" />
+    </>
+  ),
+  swap: (
+    <>
+      <path d="M4 7h13l-3.5-3.5" />
+      <path d="M20 17H7l3.5 3.5" />
+    </>
+  ),
+  'history-back': (
+    <>
+      <path d="M10 5l-7 7 7 7" />
+      <path d="M3 12h17" />
+    </>
+  ),
+  'history-forward': (
+    <>
+      <path d="M14 5l7 7-7 7" />
+      <path d="M21 12H4" />
+    </>
+  ),
   reader: (
     <>
       <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v15H6.5A2.5 2.5 0 0 0 4 20.5z" />
