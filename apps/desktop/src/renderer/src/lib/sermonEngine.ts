@@ -96,6 +96,8 @@ function shortEntry(text: string, max = 320): string {
   const plain = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
   if (plain.length <= max) return plain
   const cut = plain.slice(0, max)
+  const frase = cut.match(/^[\s\S]*[.!?;…»](?=\s|$)/)
+  if (frase && frase[0].trim().length >= max * 0.4) return frase[0].trim()
   return `${cut.slice(0, cut.lastIndexOf(' '))}, …`
 }
 
@@ -134,6 +136,23 @@ function rankearPorTema(lineas: string[], claves: string[]): string[] {
     .map((x) => x.line)
 }
 
+/** Título de punto desde un comentario: recorte CORTO (≤90) con borde natural
+ *  (frase, coma o dos puntos) para que el punto no sea un párrafo entero. */
+function tituloDePunto(line: string): string {
+  const plain = line
+    .replace(/^\[[^\]]+\]\s*/, '')
+    .replace(/^[^:\d]{0,36}:(?!\s*\d)/, '')
+    .replace(/^\d+\]\s*/, '')
+    .replace(/^[—–-]+\s*/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const cut = plain.slice(0, 90)
+  const borde = cut.match(/^[\s\S]*[.!?;,:»](?=\s|$)/)
+  if (borde && borde[0].trim().length >= 20) return borde[0].trim().replace(/[,;:]$/, '')
+  const lastSpace = cut.lastIndexOf(' ')
+  return `${cut.slice(0, lastSpace > 54 ? lastSpace : 90).trim()}…`
+}
+
 function pointTitles(outlineLines: string[], commentLines: string[]): string[] {
   const raw = outlineLines
     .join('\n')
@@ -146,7 +165,7 @@ function pointTitles(outlineLines: string[], commentLines: string[]): string[] {
   if (titles.length >= 2) return titles
   return commentLines
     .slice(0, 5)
-    .map((line) => firstSentence(line.replace(/^[^:]{0,36}:/, '')))
+    .map(tituloDePunto)
     .filter(Boolean)
 }
 

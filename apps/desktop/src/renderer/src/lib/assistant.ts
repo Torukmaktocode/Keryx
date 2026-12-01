@@ -80,6 +80,17 @@ for (const [nombre, code] of [
   ENTIDADES[nombreMayus] = mayus
 }
 
+for (const [nombre, letra] of [
+  ['alpha', 'α'], ['beta', 'β'], ['gamma', 'γ'], ['delta', 'δ'], ['epsilon', 'ε'],
+  ['zeta', 'ζ'], ['eta', 'η'], ['theta', 'θ'], ['iota', 'ι'], ['kappa', 'κ'],
+  ['lambda', 'λ'], ['mu', 'μ'], ['nu', 'ν'], ['xi', 'ξ'], ['omicron', 'ο'],
+  ['pi', 'π'], ['rho', 'ρ'], ['sigma', 'σ'], ['sigmaf', 'ς'], ['tau', 'τ'],
+  ['upsilon', 'υ'], ['phi', 'φ'], ['chi', 'χ'], ['psi', 'ψ'], ['omega', 'ω']
+] as Array<[string, string]>) {
+  ENTIDADES[nombre] = letra
+  ENTIDADES[nombre.replace(/^\w/, (inicial: string) => inicial.toUpperCase())] = letra.toUpperCase()
+}
+
 const EXTRAER_ENTIDAD = /&#x([0-9a-fA-F]+);|&#(\d+);|&([a-zA-Z]+);/g
 
 function decodificarEntidades(texto: string): string {

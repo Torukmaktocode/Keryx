@@ -142,9 +142,22 @@ const COMMENT_RANK = /calvino|macarthur|matthew henry|keil|delitzsch|robertson|b
 function trimEntry(text: string, max = ENTRY_MAX_CHARS): string {
   const plain = stripTags(text).replace(/\s+/g, ' ').trim()
   if (plain.length <= max) return plain
+  return `${corteNatural(plain, max)}…`
+}
+
+/** Corte por FRASE COMPLETA dentro del maximo: nunca a mitad de oración.
+ *  Reserva: si ninguna frase cabe en el 40% del maximo, corta al último espacio. */
+function corteNatural(plain: string, max: number): string {
   const cut = plain.slice(0, max)
+  const frase = cut.match(/^[\s\S]*[.!?;…»](?=\s|$)/)
+  if (frase && frase[0].trim().length >= max * 0.4) return frase[0].trim()
   const lastSpace = cut.lastIndexOf(' ')
-  return `${cut.slice(0, lastSpace > max * 0.6 ? lastSpace : max)}…`
+  return cut.slice(0, lastSpace > max * 0.6 ? lastSpace : max)
+}
+
+/** ¿El módulo está en inglés? Los clásicos EN llevan "(EN)" o lang 'en'. */
+function moduloEn(mod: SwordModule): boolean {
+  return /^en/i.test(mod.lang) || /\(EN\)/i.test(mod.name)
 }
 
 /** Texto de verso para el dosier: sin etiquetas HTML ni marcas Strong/Robinson. */
@@ -320,7 +333,11 @@ export async function buildDossier(
     if (!parsed) return job
     const coverage = await safe(hook.coverage(parsed.book, parsed.chapter), [] as ModuleCoverage[])
     const commentaryByCoverage = coverage
-      .filter((c) => hook.modules.some((m) => m.name === c.module && m.category === 'Commentary'))
+      .filter((c) =>
+        hook.modules.some(
+          (m) => m.name === c.module && m.category === 'Commentary' && !moduloEn(m)
+        )
+      )
       .sort((a, b) => Number(COMMENT_RANK.test(b.module)) - Number(COMMENT_RANK.test(a.module)))
       .slice(0, SECTION_MAX_ENTRIES)
     for (const item of commentaryByCoverage) {
@@ -641,7 +658,13 @@ export async function buildDossier(
         const author = shortName(moduleLabel(mod))
         if (seenAuthor.has(author)) continue
         seenAuthor.add(author)
-        job.entries.push(`[${author} · ${hit.book}] ${trimEntry(hit.text, 300)}`)
+        const titulo = hit.book.replace(/\s+/g, ' ').trim()
+        const limpio = plain.replace(/^…\s*/, '')
+        const cuerpo =
+          titulo.length > 8 && limpio.startsWith(titulo)
+            ? limpio.slice(titulo.length).replace(/^[\s.:—–-]+/, '')
+            : limpio
+        job.entries.push(`[${author} · ${hit.book}] ${trimEntry(cuerpo, 300)}`)
         job.cites.push({ kind: 'consenso', module: mod.name, entry: hit.book })
         break
       }

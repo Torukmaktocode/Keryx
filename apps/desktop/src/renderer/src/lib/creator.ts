@@ -665,13 +665,18 @@ function shortEntry(entry: string, max = 330): string {
   const plain = entry.replace(/\[\[?[^\]]+\]\]?/g, '').trim()
   if (plain.length <= max) return plain
   const cut = plain.slice(0, max)
+  const frase = cut.match(/^[\s\S]*[.!?;…»](?=\s|$)/)
+  if (frase && frase[0].trim().length >= max * 0.4) return frase[0].trim()
   return `${cut.slice(0, cut.lastIndexOf(' '))}, …`
 }
 
 function depthShort(list: string[], max = 280): string {
   const plain = list.join(' — ')
   if (plain.length <= max) return plain
-  return `${plain.slice(0, max)}…`
+  const cut = plain.slice(0, max)
+  const frase = cut.match(/^[\s\S]*[.!?;…»](?=\s|$)/)
+  if (frase && frase[0].trim().length >= max * 0.4) return frase[0].trim()
+  return `${cut.slice(0, cut.lastIndexOf(' '))}…`
 }
 
 /** Esqueleto del sermón 100% código: estructura, puntos, evidencia, citas. Los

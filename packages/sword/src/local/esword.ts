@@ -4,6 +4,9 @@ import { DatabaseSync } from 'node:sqlite'
 import {
   CANONICAL_BOOKS,
   type BookInfo,
+  type LexisCollocationsInput,
+  type LexisSearchInput,
+  type LexisSearchResult,
   type ModuleCategory,
   type ModuleCoverage,
   type Repository,
@@ -15,6 +18,7 @@ import {
 } from '@keryx/core'
 import { resolveBook } from '../reference'
 import { accentGlob, matchesQuery, normalizeText, suggestWords, tokenizeQuery } from './search'
+import { LexisIndex } from './lexis'
 import type { SwordProvider } from '../provider'
 
 const BIBLE_EXT = new Set(['.bblx', '.bbli', '.bbl'])
@@ -236,8 +240,28 @@ export class EswordProvider implements SwordProvider {
   private modules: EswordModule[] = []
   private readonly dbs = new Map<string, DatabaseSync>()
   private readonly vocab = new Map<string, string[]>()
+  private lexis: LexisIndex | null = null
 
   private constructor(private readonly roots: EswordRoot[]) {}
+
+  /** Indice Lexis perezoso: se construye con la primera busqueda (~2-4 s). */
+  private lexisIndex(): LexisIndex {
+    if (!this.lexis) {
+      this.lexis = new LexisIndex(() => {
+        const biblia = this.modules.find((m) => m.category === 'Bible' && /strong/i.test(m.name) && m.bookTable)
+        return biblia && biblia.bookTable ? { path: biblia.path, bookTable: biblia.bookTable } : null
+      })
+    }
+    return this.lexis
+  }
+
+  async lexisSearch(input: LexisSearchInput): Promise<LexisSearchResult> {
+    return this.lexisIndex().search(input)
+  }
+
+  async lexisCollocations(input: LexisCollocationsInput): Promise<Array<{ gloss: string; count: number }>> {
+    return this.lexisIndex().collocations(input.strong, input.limite)
+  }
 
   /** Crea el proveedor con raiz principal (esword/) y raices extra (biblioteca/...). */
   static create(root: string, extraRoots: string[] = []): EswordProvider | null {
@@ -1142,7 +1166,7 @@ export class EswordProvider implements SwordProvider {
       if (entry) {
         return {
           key,
-          definition: entry.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),
+          definition: this.decodeEntities(entry.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim(),
           language: key.toUpperCase().startsWith('G') ? 'greek' : 'hebrew'
         }
       }
