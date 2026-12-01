@@ -86,18 +86,19 @@ const limpiarTextoBase = (html: string): string =>
     .replace(/\s+/g, ' ')
     .trim()
 
-/** ¿El token del interlineal cumple un término del constructor? */
+/** ¿El token del interlineal cumple el término? TODOS los atributos del
+ *  término deben cumplirse en la MISMA palabra (igual que el índice del main). */
 function tokenCumple(token: TokenInterlinear, termino: TerminoInput): boolean {
   const algo = Boolean(termino.strong || termino.texto || termino.rasgos?.length)
   if (!algo) return false
-  if (termino.strong && token.strongs.includes(termino.strong.toUpperCase())) return true
-  if (termino.texto && fold(token.gloss) === fold(termino.texto)) return true
+  if (termino.strong && !token.strongs.includes(termino.strong.toUpperCase())) return false
+  if (termino.texto && fold(token.gloss) !== fold(termino.texto)) return false
   if (termino.rasgos?.length) {
     const morf = token.morfologia[0] ?? ''
     if (!morf) return false
-    return termino.rasgos.every((r) => cumpleRasgo(morf, r))
+    if (!termino.rasgos.every((r) => cumpleRasgo(morf, r))) return false
   }
-  return false
+  return true
 }
 
 export function LexisView() {
@@ -202,6 +203,7 @@ export function LexisView() {
   const [editando, setEditando] = useState<number | null>(null)
   const [resultados, setResultados] = useState<LexisVerso[] | null>(null)
   const [total, setTotal] = useState(0)
+  const [truncado, setTruncado] = useState(false)
   const [ms, setMs] = useState(0)
   const [buscando, setBuscando] = useState(false)
   const [colocaciones, setColocaciones] = useState<Array<{ gloss: string; count: number }> | null>(null)
@@ -229,6 +231,7 @@ export function LexisView() {
       const rta = await api.lexis.search({ terminos, alcance, libro: libroFiltro || undefined })
       setResultados(rta.versos)
       setTotal(rta.total)
+      setTruncado(rta.truncated)
       setMs(rta.ms)
       // Trae el texto ORIGINAL de los versos resultado (por capítulo, con cache)
       const pares = new Set(rta.versos.map((v) => `${v.book}:${v.chapter}`))
@@ -329,12 +332,21 @@ export function LexisView() {
         <button className="btn small ghost" onClick={() => setNav(navBook, navChapter - 1 > 0 ? navChapter - 1 : navChapter)} title={t('study.prevChapter')}>
           ‹
         </button>
-        <select className="select" style={{ width: 130 }} value={navBook} onChange={(e) => setNav(e.target.value, 1)}>
-          {booksByTestament(esNT ? 'NT' : 'OT').map((b) => (
-            <option key={b.code} value={b.code}>
-              {b.nameEs}
-            </option>
-          ))}
+        <select className="select" style={{ width: 150 }} value={navBook} onChange={(e) => setNav(e.target.value, 1)}>
+          <optgroup label={t('reader.testament.ot')}>
+            {booksByTestament('OT').map((b) => (
+              <option key={b.code} value={b.code}>
+                {b.nameEs}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label={t('reader.testament.nt')}>
+            {booksByTestament('NT').map((b) => (
+              <option key={b.code} value={b.code}>
+                {b.nameEs}
+              </option>
+            ))}
+          </optgroup>
         </select>
         <select className="select" style={{ width: 84 }} value={navChapter} onChange={(e) => setNav(navBook, Number(e.target.value))}>
           {Array.from({ length: currentBook.chapters }, (_, i) => i + 1).map((c) => (
@@ -631,7 +643,7 @@ export function LexisView() {
             {!buscando && resultados !== null && (
               <div className="lexis-resultados">
                 <p className="lexis-total">
-                  {t('lexis.versosEncontrados', { n: total })} · {ms} ms · 0 tokens
+                  <b className="lexis-total-n">{total}</b>{' '}{total === 1 ? t('lexis.unResultado') : t('lexis.nResultados')} · {ms} ms · 0 tokens{truncado ? ' · ' + t('lexis.truncado') : ''}
                 </p>
                 {resultados.length === 0 && <p className="empty">{t('lexis.sinResultados')}</p>}
                 {resultados.map((v, i) => {
