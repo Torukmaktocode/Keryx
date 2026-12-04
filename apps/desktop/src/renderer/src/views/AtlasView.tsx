@@ -164,7 +164,6 @@ export function AtlasView() {
       setVista((v) => ({ lon: lugar.lon, lat: lugar.lat, escala: Math.max(v.escala, 380) }))
     }
   }
-  }
 
   const abrirEnEstudio = (lugar: LugarAtlas, ref?: string): void => {
     const parsed = ref ? refACodigo(ref) : null
