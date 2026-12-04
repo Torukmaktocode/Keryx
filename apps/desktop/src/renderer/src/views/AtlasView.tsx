@@ -70,9 +70,10 @@ export function AtlasView() {
   const [testamento, setTestamento] = useState<'all' | 'ot' | 'nt'>('all')
   const [soloConfirmados, setSoloConfirmados] = useState(false)
   const [seleccion, setSeleccion] = useState<LugarAtlas | null>(null)
+  const [respaldo, setRespaldo] = useState(false)
   const [vista, setVista] = useState(VISTA_INICIAL)
   const svgRef = useRef<SVGSVGElement>(null)
-  const arrastre = useRef<{ x: number; y: number; lon: number; lat: number } | null>(null)
+  const arrastre = useRef<{ x: number; y: number; lon: number; lat: number; activo: boolean } | null>(null)
 
   const zc = Math.min(ZMAX, Math.max(ZMIN, Math.log2((vista.escala * 360) / 256)))
   const mundoPx = 256 * Math.pow(2, zc)
@@ -115,10 +116,16 @@ export function AtlasView() {
     if (!svg) return
     const rueda = (e: WheelEvent): void => {
       e.preventDefault()
+      /* Trackpads disparan decenas de eventos chicos (y pinch = ctrl+rueda):
+       * el factor sale del TAMANO del desplazamiento (exp suave) acotado por
+       * evento, no un paso fijo — asi el zoom es fino y nunca se dispara. */
+      const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1)
+      if (Math.abs(delta) < 0.5) return
+      const factor = Math.exp(-Math.max(-0.2, Math.min(0.2, delta * (e.ctrlKey ? 0.012 : 0.0022))))
       const rect = svg.getBoundingClientRect()
       const px = ((e.clientX - rect.left) / rect.width) * 800
       const py = ((e.clientY - rect.top) / rect.height) * 600
-      zoomEn(e.deltaY < 0 ? 1.35 : 1 / 1.35, px, py)
+      zoomEn(factor, px, py)
     }
     svg.addEventListener('wheel', rueda, { passive: false })
     return () => svg.removeEventListener('wheel', rueda)
@@ -127,11 +134,16 @@ export function AtlasView() {
   const alPunteroAbajo = (e: React.PointerEvent<SVGSVGElement>): void => {
     if (e.button !== 0) return
     ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
-    arrastre.current = { x: e.clientX, y: e.clientY, lon: vista.lon, lat: vista.lat }
+    arrastre.current = { x: e.clientX, y: e.clientY, lon: vista.lon, lat: vista.lat, activo: false }
   }
   const alPunteroMover = (e: React.PointerEvent<SVGSVGElement>): void => {
     const d = arrastre.current
     if (!d) return
+    /* umbral de 4 px: un toque impreciso no arranca el pan (se ve estable) */
+    if (!d.activo) {
+      if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) < 4) return
+      d.activo = true
+    }
     const svg = svgRef.current
     if (!svg) return
     const rect = svg.getBoundingClientRect()
@@ -275,25 +287,36 @@ export function AtlasView() {
               zoomEn(1.9, px, py)
             }}
           >
-            <g fill="#f2efe9" stroke="#d9d4c8" strokeWidth="0.5">
-              {ATLAS_TIERRA.map((anillo, i) => (
-                <polygon key={i} points={CAMINO(anillo, proyecta) + ' Z'} />
-              ))}
-            </g>
-            <g fill="#aad3df" stroke="#8fbcd4" strokeWidth="0.5">
-              {ATLAS_LAGOS.map((anillo, i) => (
-                <polygon key={i} points={CAMINO(anillo, proyecta) + ' Z'} />
-              ))}
-            </g>
-            <g fill="none" stroke="#8fbcd4" strokeLinecap="round" strokeWidth="0.8">
-              {ATLAS_RIOS.map((anillo, i) => (
-                <path key={i} d={CAMINO(anillo, proyecta)} />
-              ))}
-            </g>
+            {/* respaldo Natural Earth SOLO si las teselas de red no cargan:
+             * con internet el mapa real cubre todo (las rectas falsas de la
+             * capa vectorial no se ven) */}
+            {respaldo && (
+              <g fill="#f2efe9" stroke="#d9d4c8" strokeWidth="0.5">
+                {ATLAS_TIERRA.map((anillo, i) => (
+                  <polygon key={i} points={CAMINO(anillo, proyecta) + ' Z'} />
+                ))}
+              </g>
+            )}
+            {respaldo && (
+              <g fill="#aad3df" stroke="#8fbcd4" strokeWidth="0.5">
+                {ATLAS_LAGOS.map((anillo, i) => (
+                  <polygon key={i} points={CAMINO(anillo, proyecta) + ' Z'} />
+                ))}
+              </g>
+            )}
+            {respaldo && (
+              <g fill="none" stroke="#8fbcd4" strokeLinecap="round" strokeWidth="0.8">
+                {ATLAS_RIOS.map((anillo, i) => (
+                  <path key={i} d={CAMINO(anillo, proyecta)} />
+                ))}
+              </g>
+            )}
             <g>
               {teselas.map((tesela) => (
                 <image
                   key={tesela.key}
+                  onLoad={() => setRespaldo(false)}
+                  onError={() => setRespaldo(true)}
                   href={tesela.href}
                   x={tesela.x}
                   y={tesela.y}
