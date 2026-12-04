@@ -163,6 +163,8 @@ export const it: Record<TranslationKey, string> = {
   'study.bookHint': 'Cerca un tema per leggere la sua sezione.',
   'study.speakOf': 'Parlano di {ref}',
   'study.dictHave': 'Dizionari con "{term}"',
+  'study.dictCercanas': 'Nessuna voce esatta. Intendevi…?',
+  'study.dictNoExacto': 'Nessuna voce per "{term}" in questo dizionario. Prova un\'altra parola o un altro dizionario.',
   'assistant.brain.ai': 'Redatto · dosier {chars}c',
   'assistant.brain.aiHint': 'Redatto sul dosier ancorato di {chars} caratteri',
   'assistant.brain.local': 'Locale · dosier {chars}c',

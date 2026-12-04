@@ -164,6 +164,8 @@ export const en: Record<TranslationKey, string> = {
   'study.bookHint': 'Search a topic to read its section.',
   'study.speakOf': 'Speak of {ref}',
   'study.dictHave': 'Dictionaries with "{term}"',
+  'study.dictCercanas': 'No exact entry. Did you mean…?',
+  'study.dictNoExacto': 'No entry for "{term}" in this dictionary. Try another word or pick another dictionary.',
   'assistant.brain.ai': 'Drafted · dossier {chars}c',
   'assistant.brain.aiHint': 'Drafted on top of the {chars}-character anchored dossier',
   'assistant.brain.local': 'Local · dossier {chars}c',

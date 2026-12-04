@@ -163,6 +163,8 @@
   'study.bookHint': 'Busca un tema para leer su sección.',
   'study.speakOf': 'Hablan de {ref}',
   'study.dictHave': 'Diccionarios con "{term}"',
+  'study.dictCercanas': 'Sin entrada exacta. ¿Quisiste decir…?',
+  'study.dictNoExacto': 'Sin entrada para "{term}" en este diccionario. Prueba otra palabra o elige otro diccionario.',
   'assistant.brain.ai': 'Redactado · dosier {chars}c',
   'assistant.brain.aiHint': 'Redactado sobre el dosier anclado de {chars} caracteres',
   'assistant.brain.local': 'Local · dosier {chars}c',

@@ -163,6 +163,8 @@ export const zh: Record<TranslationKey, string> = {
   'study.bookHint': '搜索一个主题以阅读其章节。',
   'study.speakOf': '论及 {ref}',
   'study.dictHave': '含“{term}”的词典',
+  'study.dictCercanas': '没有完全匹配的条目。您是想说…？',
+  'study.dictNoExacto': '此词典中没有“{term}”的条目。请尝试其他词或选择其他词典。',
   'assistant.brain.ai': '已撰写 · 档案 {chars} 字符',
   'assistant.brain.aiHint': '在 {chars} 字符的锚定档案之上撰写',
   'assistant.brain.local': '本地 · 档案 {chars} 字符',

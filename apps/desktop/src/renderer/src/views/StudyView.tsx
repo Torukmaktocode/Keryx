@@ -252,6 +252,7 @@ export function StudyView() {
   const [dictKey, setDictKey] = useState('')
   const [dictResult, setDictResult] = useState<string | null>(null)
   const [dictLoading, setDictLoading] = useState(false)
+  const [dictCercanas, setDictCercanas] = useState<string[]>([])
   const [refInput, setRefInput] = useState('')
   const [addOpen, setAddOpen] = useState(false)
   const [coverage, setCoverage] = useState<ModuleCoverage[]>([])
@@ -501,7 +502,38 @@ export function StudyView() {
         const strongs = await api.dict.strongs(key.replace(/\s/g, '').toUpperCase())
         if (strongs) entry = `<p><b>${strongs.key}</b> � ${strongs.definition}</p>`
       }
-      setDictResult(entry ?? '�')
+      setDictCercanas([])
+      if (!entry) {
+        // Sin entrada exacta: busca la mas parecida en el indice del propio
+        // diccionario (sin acentos, por prefijo y por palabra) y ofrece las
+        // demas como chips clicables — jamas un resultado vacio.
+        const lista = await api.dict.entries({ module: dictModule }).catch(() => [])
+        const q = key
+          .toUpperCase()
+          .normalize('NFD')
+          .replace(/\p{Diacritic}/gu, '')
+          .trim()
+        const puntuar = (topic: string): number => {
+          const t = topic
+            .toUpperCase()
+            .normalize('NFD')
+            .replace(/\p{Diacritic}/gu, '')
+          if (t === q) return 0
+          if (t.startsWith(q)) return 1
+          if (t.split(/[^A-Z0-9]+/).some((w) => w.startsWith(q))) return 2
+          if (t.includes(q)) return 3
+          return -1
+        }
+        const parecidas = lista
+          .map((e) => ({ topic: e.topic, score: puntuar(e.topic) }))
+          .filter((e) => e.score >= 0)
+          .sort((a, b) => a.score - b.score || a.topic.localeCompare(b.topic))
+        if (parecidas.length) {
+          entry = await api.dict.lookup({ module: dictModule, key: parecidas[0].topic })
+          setDictCercanas(parecidas.slice(1, 9).map((e) => e.topic))
+        }
+      }
+      setDictResult(entry ?? '')
       // precarga de la entrada en el daemon por lote: el hook del bloque
       // responde por cache sin timeout ni llamadas individuales en competencia
       if (entry) {
@@ -731,6 +763,21 @@ export function StudyView() {
             <div className="scripture" style={{ fontSize: 16, marginTop: 12 }}>
               <TextoTraducido html={dictResult} plain={plainText(dictResult)} lang={modulesByName.get(dictModule ?? '')?.lang} />
             </div>
+          )}
+          {!dictLoading && dictCercanas.length > 0 && (
+            <div className="coverage-row">
+              <span className="coverage-label">{t('study.dictCercanas')}</span>
+              <div className="coverage-chips">
+                {dictCercanas.map((topic) => (
+                  <button key={topic} className="coverage-chip dict" title={topic} onClick={() => void lookup(topic)}>
+                    {topic}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {!dictLoading && !dictResult && dictKey.trim() && (
+            <p className="empty">{t('study.dictNoExacto', { term: dictKey.trim() })}</p>
           )}
         </div>
       )
