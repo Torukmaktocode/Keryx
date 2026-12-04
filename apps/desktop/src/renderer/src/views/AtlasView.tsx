@@ -160,8 +160,10 @@ export function AtlasView() {
   const elegir = (lugar: LugarAtlas | null): void => {
     setSeleccion(lugar)
     if (lugar) {
+      /* zoom de detalle: nivel ~9.2 (zanzaguas del casco urbano) */
       setVista((v) => ({ lon: lugar.lon, lat: lugar.lat, escala: Math.max(v.escala, 380) }))
     }
+  }
   }
 
   const abrirEnEstudio = (lugar: LugarAtlas, ref?: string): void => {
