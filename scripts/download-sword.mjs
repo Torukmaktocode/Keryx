@@ -25,7 +25,10 @@ const STARTER_BIBLES = [
    * porblt2022eb (Livre Para Todos, FBV), porbrbsl2022eb (Mundial, PD),
    * poronbv2007eb (Open Nova Bíblia Viva, Biblica CC BY-SA) */
   'PorAlmeida1911', 'PorBLivreTR',
-  'GerElb1871', 'GerSch', 'GerHfa2002',
+  'GerElb1871', 'GerSch', 'GerBoLut',
+  /* GerHfa2002 fuera: modulo ENCADENADO de CrossWire (data cifrada, licencia
+   * solo Brunnen-Verlag). Las dinamicas alemanas libres no existen.
+   * Theophilus Bibel (deu-f35-2023eb, PD con Strong) viene de eBible.org */
   'FreSegond1910', 'FreCrampon', 'FreBDM1744',
   'ItaDio', 'ItaRive', 'RomCor', 'PolGdanska', 'RusSynodal', 'UkrOgienko',
   'DutSVV', 'Swe1917', 'NorBroed', 'HunKar', 'CzeBKR', 'AraSVD',
