@@ -41,11 +41,15 @@ const refACodigo = (ref: string): { code: string; chapter: number; verse: number
   return { code, chapter, verse }
 }
 
-/* Proveedor de teselas: Esri World Topo (uso gratuito con atribucion).
- * Divisiones territoriales y relieve reales; los marcadores viajan por
- * Web Mercator alineados a estas teselas. */
-const PROVEEDOR = (z: number, x: number, y: number): string =>
-  `https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/${z}/${y}/${x}`
+/* Proveedor de teselas: Esri (uso gratuito con atribucion). El terreno va
+ * SIN etiquetas (Shaded Relief) y encima una capa transparente de fronteras
+ * y nombres en un solo idioma — las letras locales de cada pais (arabe,
+ * hebreo, griego) no aparecen. Los marcadores biblicos viajan por Web
+ * Mercator alineados a estas teselas. */
+const PROVEEDOR_TERRENO = (z: number, x: number, y: number): string =>
+  `https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/${z}/${y}/${x}`
+const PROVEEDOR_FRONTERAS = (z: number, x: number, y: number): string =>
+  `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/${z}/${y}/${x}`
 const ZMIN = 2
 const ZMAX = 13
 
@@ -158,7 +162,8 @@ export function AtlasView() {
     }
   }
 
-  /** Teselas visibles del proveedor (Web Mercator, 256px). */
+  /** Teselas visibles del proveedor (Web Mercator, 256px): terreno + capa
+   * transparente de fronteras/nombres encima. */
   const teselas = useMemo(() => {
     const z = Math.floor(zc)
     const escalaTesela = Math.pow(2, zc - z)
@@ -174,8 +179,15 @@ export function AtlasView() {
         if (ty < 0 || ty >= max) continue
         const xNorm = ((tx % max) + max) % max
         salida.push({
-          key: `${z}/${xNorm}/${ty}`,
-          href: PROVEEDOR(z, xNorm, ty),
+          key: `t-${z}/${xNorm}/${ty}`,
+          href: PROVEEDOR_TERRENO(z, xNorm, ty),
+          x: 400 + (tx * 256 - cx) * escalaTesela,
+          y: 300 + (ty * 256 - cy) * escalaTesela,
+          w: 256 * escalaTesela
+        })
+        salida.push({
+          key: `f-${z}/${xNorm}/${ty}`,
+          href: PROVEEDOR_FRONTERAS(z, xNorm, ty),
           x: 400 + (tx * 256 - cx) * escalaTesela,
           y: 300 + (ty * 256 - cy) * escalaTesela,
           w: 256 * escalaTesela
@@ -329,7 +341,7 @@ export function AtlasView() {
               )
             })}
             <text x={798} y={596} fontSize={9} textAnchor="end" fill="#333" opacity={0.8} style={{ pointerEvents: 'none' }}>
-              Tiles © Esri · Datos © OpenStreetMap contributors · Lugares: OpenBible.info (CC BY)
+              Mapas © Esri · Lugares: OpenBible.info (CC BY)
             </text>
           </svg>
           <div style={{ position: 'absolute', left: 14, bottom: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
