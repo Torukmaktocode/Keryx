@@ -304,7 +304,7 @@ export function ReaderView() {
     localeCompareAnterior.current = locale
     if (!compare || !delIdioma.length) return
     const nativas = delIdioma
-      .filter((m) => m.name !== selectedModule)
+      .filter((m) => m.name !== selectedModule && m.name !== base)
       .slice(0, compareCount - 1)
       .map((m) => m.name)
     const base = delIdioma[0].name

@@ -20,7 +20,9 @@ const STARTER_BIBLES = [
   'WLC', 'Aleppo', 'OSHB', 'HebModern', 'HebDelitzsch',
   'Vulgate', 'VulgClementine', 'VulgSistine', 'VulgHetzenauer', 'VulgConte',
   'SpaPlatense',
-  'PorAlmeida1911', 'PorBLivre', 'PorCap',
+  /* PT: Almeida1911 es de CrossWire; las demas PT vienen de eBible.org
+   * (no estan en rawzip): porbr2018eb, porbrbsl2022eb, portft2018eb, poronbv2007eb */
+  'PorAlmeida1911',
   'GerElb1871', 'GerSch', 'GerHfa2002',
   'FreSegond1910', 'FreCrampon', 'FreBDM1744',
   'ItaDio', 'ItaRive', 'RomCor', 'PolGdanska', 'RusSynodal', 'UkrOgienko',

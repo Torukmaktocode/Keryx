@@ -88,10 +88,15 @@ export function Sidebar() {
                 onElegir={() => {
                   /* idioma de PLATAFORMA: UI + prioridad de módulos nativos
                    * (biblias/comentarios/diccionarios del idioma primero).
-                   * La traducción es la capa aparte: si estaba activa sigue
-                   * al nuevo idioma; si estaba apagada, sigue apagada. */
-                  const activa = translateLocale !== 'off'
-                  void updateSettings({ uiLocale: code, translateLocale: activa ? code : 'off' })
+                   * JAMÁS traduce al cambiar de chip: los módulos del idioma
+                   * se muestran nativos; la capa de traducción solo se activa
+                   * con el botón "Traducción" (o con una lengua nativa, que
+                   * no se toca). */
+                  const nativaActiva = NATIVAS.includes(translateLocale)
+                  void updateSettings({
+                    uiLocale: code,
+                    translateLocale: nativaActiva ? translateLocale : 'off'
+                  })
                 }}
               />
             ))}

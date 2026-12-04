@@ -72,6 +72,11 @@ function renderOsis(raw: string): string {
   s = s.replace(/<note\b[^>]*>[\s\S]*?<\/note>/g, '')
   s = s.replace(/<note\b[^>]*\/>/g, '')
   s = s.replace(/<milestone\b[^>]*\/?>/g, '')
+  /* divs marcadores de SWORD (x-preverse, section, x-p con sID/eID):
+   * nunca contienen texto propio — los divs con contenido se crean despues */
+  s = s.replace(/<div\b[^>]*\/>/g, '')
+  s = s.replace(/<div\b[^>]*\bsID=[^>]*>/g, '')
+  s = s.replace(/<div\b[^>]*\beID=[^>]*>/g, '')
   s = s.replace(/<catchWord\b[^>]*>[\s\S]*?<\/catchWord>/g, '')
   s = s.replace(/<lb\b[^>]*\/?>/g, '<br/>')
   s = s.replace(/<l\b[^>]*>/g, '<br/>')
