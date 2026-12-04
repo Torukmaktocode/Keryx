@@ -303,11 +303,11 @@ export function ReaderView() {
     if (localeCompareAnterior.current === locale) return
     localeCompareAnterior.current = locale
     if (!compare || !delIdioma.length) return
+    const base = delIdioma[0].name
     const nativas = delIdioma
       .filter((m) => m.name !== selectedModule && m.name !== base)
       .slice(0, compareCount - 1)
       .map((m) => m.name)
-    const base = delIdioma[0].name
     const columnas = [base, ...nativas]
     if (columnas.length < compareCount) {
       for (const m of bibleModules) {
