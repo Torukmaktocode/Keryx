@@ -25,6 +25,7 @@ const FUENTES = [
 // recuadro del mapa: Levante + Grecia + Mesopotamia + Egipto + Anatolia
 const BBOX = { lonMin: 12, lonMax: 55, latMin: 24, latMax: 45 }
 const MAX_PUNTOS = 420
+const MIN_DEG = 0.03
 
 const bajar = (url, destino) => {
   if (existsSync(destino)) return
@@ -37,17 +38,13 @@ const bajar = (url, destino) => {
 const dentro = ([lon, lat]) =>
   lon >= BBOX.lonMin && lon <= BBOX.lonMax && lat >= BBOX.latMin && lat <= BBOX.latMax
 
-/** Recorta un anillo al recuadro: conserva los puntos dentro y añade
- * cortes por las aristas del recuadro cuando entra/sale (suficiente para
- * render: el poligono puede quedar "abierto" y se cierra contra el borde). */
-const recortar = (anillo) => {
-  const dentro_ = anillo.filter(dentro)
-  if (!dentro_.length) return null
-  return dentro_
-}
+/* Sin recorte por puntos: los anillos completos viajan tal cual (el viewBox
+ * recorta en pantalla) — recortar deformaba las costas y las dejaba vacias.
+ * Solo se descartan formas completamente fuera del recuadro. */
+const recortar = (anillo) => (anillo.some(dentro) ? anillo : null)
 
 /** Simplifica: conserva puntos con distancia minima al anterior. */
-const simplificar = (anillo, minDeg = 0.08) => {
+const simplificar = (anillo, minDeg = MIN_DEG) => {
   const salida = []
   for (const p of anillo) {
     const ultimo = salida[salida.length - 1]

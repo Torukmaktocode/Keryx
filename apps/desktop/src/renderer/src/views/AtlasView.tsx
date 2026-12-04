@@ -1,9 +1,9 @@
 /**
  * Keryx Atlas — geografía bíblica histórica (Fase 1).
- * 0 tokens, datos locales: lugares de OpenBible.info (CC BY 4.0) sobre
- * base cartográfica de Natural Earth 50m (dominio público) renderizada
- * en SVG. Zoom anclado al ratón, arrastre, doble clic para acercar,
- * etiquetas sin solaparse y centrado al elegir un lugar.
+ * Teselas de OpenStreetMap (atribución obligatoria) para tierra/relieve
+ * reales + marcadores de OpenBible.info (CC BY 4.0) proyectados en Web
+ * Mercator, alineados con la capa de teselas. Sin internet cae a la capa
+ * Natural Earth (dominio público) dibujada debajo.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ATLAS_LUGARES, CANONICAL_BOOKS, type LugarAtlas } from '@keryx/core'
@@ -28,7 +28,6 @@ const A_LAS: Record<string, string> = {
   Jude: 'Jude', Rev: 'Rev'
 }
 
-/** Convierte una ref del dataset ("Num 27:12") a [codigo, cap, verso]. */
 const refACodigo = (ref: string): { code: string; chapter: number; verse: number } | null => {
   const m = /^(\S+)\s+(\d+):(\d+)$/.exec(ref.trim())
   if (!m) return null
@@ -42,10 +41,22 @@ const refACodigo = (ref: string): { code: string; chapter: number; verse: number
   return { code, chapter, verse }
 }
 
-const VISTA_INICIAL = { lon: 36.5, lat: 32.5, escala: 42 }
-const ESCALA_MIN = 14
-const ESCALA_MAX = 900
-const GRUESO_RIO = 0.9
+/* Proveedor de teselas: Esri World Topo (uso gratuito con atribucion).
+ * Divisiones territoriales y relieve reales; los marcadores viajan por
+ * Web Mercator alineados a estas teselas. */
+const PROVEEDOR = (z: number, x: number, y: number): string =>
+  `https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/${z}/${y}/${x}`
+const ZMIN = 2
+const ZMAX = 13
+
+const mercY = (lat: number): number => {
+  const r = (Math.max(-85, Math.min(85, lat)) * Math.PI) / 180
+  return Math.log(Math.tan(Math.PI / 4 + r / 2))
+}
+
+const VISTA_INICIAL = { lon: 35.2, lat: 31.8, escala: 46 }
+const ESCALA_MIN = (256 * Math.pow(2, ZMIN)) / 360
+const ESCALA_MAX = (256 * Math.pow(2, ZMAX)) / 360
 
 export function AtlasView() {
   const { t } = useI18n()
@@ -59,9 +70,12 @@ export function AtlasView() {
   const svgRef = useRef<SVGSVGElement>(null)
   const arrastre = useRef<{ x: number; y: number; lon: number; lat: number } | null>(null)
 
+  const zc = Math.min(ZMAX, Math.max(ZMIN, Math.log2((vista.escala * 360) / 256)))
+  const mundoPx = 256 * Math.pow(2, zc)
+
   const proyecta = (lon: number, lat: number): [number, number] => [
-    (lon - vista.lon) * vista.escala + 400,
-    (vista.lat - lat) * vista.escala * 1.28 + 300
+    ((lon + 180) / 360 - (vista.lon + 180) / 360) * mundoPx + 400,
+    (mercY(vista.lat) - mercY(lat)) * (mundoPx / (2 * Math.PI)) + 300
   ]
 
   const filtrados = useMemo(() => {
@@ -74,7 +88,6 @@ export function AtlasView() {
     })
   }, [consulta, testamento, soloConfirmados])
 
-  /** Zoom anclado: el punto bajo el ratón queda fijo al acercar/alejar. */
   const zoomEn = (factor: number, px?: number, py?: number): void => {
     setVista((v) => {
       const x = px ?? 400
@@ -82,11 +95,13 @@ export function AtlasView() {
       const escalaNueva = Math.min(ESCALA_MAX, Math.max(ESCALA_MIN, v.escala * factor))
       if (escalaNueva === v.escala) return v
       const lonRaton = v.lon + (x - 400) / v.escala
-      const latRaton = v.lat - (y - 300) / (v.escala * 1.28)
+      const myRaton = mercY(v.lat) - (y - 300) * ((2 * Math.PI) / (v.escala * 360))
+      const myNueva = myRaton + (y - 300) * ((2 * Math.PI) / (escalaNueva * 360))
+      const latCentro = (2 * Math.atan(Math.exp(myNueva)) - Math.PI / 2) * (180 / Math.PI)
       return {
         escala: escalaNueva,
         lon: lonRaton - (x - 400) / escalaNueva,
-        lat: latRaton + (y - 300) / (escalaNueva * 1.28)
+        lat: Math.max(-80, Math.min(80, latCentro))
       }
     })
   }
@@ -99,7 +114,7 @@ export function AtlasView() {
       const rect = svg.getBoundingClientRect()
       const px = ((e.clientX - rect.left) / rect.width) * 800
       const py = ((e.clientY - rect.top) / rect.height) * 600
-      zoomEn(e.deltaY < 0 ? 1.3 : 1 / 1.3, px, py)
+      zoomEn(e.deltaY < 0 ? 1.35 : 1 / 1.35, px, py)
     }
     svg.addEventListener('wheel', rueda, { passive: false })
     return () => svg.removeEventListener('wheel', rueda)
@@ -118,21 +133,18 @@ export function AtlasView() {
     const rect = svg.getBoundingClientRect()
     const dx = ((e.clientX - d.x) / rect.width) * 800
     const dy = ((e.clientY - d.y) / rect.height) * 600
-    setVista((v) => ({
-      ...v,
-      lon: d.lon - dx / v.escala,
-      lat: d.lat + dy / (v.escala * 1.28)
-    }))
+    const myCentro = mercY(d.lat) + dy * ((2 * Math.PI) / (vista.escala * 360))
+    const latCentro = (2 * Math.atan(Math.exp(myCentro)) - Math.PI / 2) * (180 / Math.PI)
+    setVista((v) => ({ ...v, lon: d.lon - dx / v.escala, lat: Math.max(-80, Math.min(80, latCentro)) }))
   }
   const alPunteroArriba = (): void => {
     arrastre.current = null
   }
 
-  /** Al elegir un lugar: centra la vista y acerca hasta verlo con etiqueta. */
   const elegir = (lugar: LugarAtlas | null): void => {
     setSeleccion(lugar)
     if (lugar) {
-      setVista((v) => ({ lon: lugar.lon, lat: lugar.lat, escala: Math.max(v.escala, 170) }))
+      setVista((v) => ({ lon: lugar.lon, lat: lugar.lat, escala: Math.max(v.escala, 380) }))
     }
   }
 
@@ -146,8 +158,34 @@ export function AtlasView() {
     }
   }
 
-  /** Etiquetas sin solaparse: primero los lugares con mas pasajes, el
-   * seleccionado siempre. Doble clic acerca al punto. */
+  /** Teselas visibles del proveedor (Web Mercator, 256px). */
+  const teselas = useMemo(() => {
+    const z = Math.floor(zc)
+    const escalaTesela = Math.pow(2, zc - z)
+    const mundoZ = 256 * Math.pow(2, z)
+    const cx = ((vista.lon + 180) / 360) * mundoZ
+    const cy = ((1 - mercY(vista.lat) / Math.PI) / 2) * mundoZ
+    const medioX = 400 / escalaTesela
+    const medioY = 300 / escalaTesela
+    const max = Math.pow(2, z)
+    const salida: Array<{ key: string; href: string; x: number; y: number; w: number }> = []
+    for (let tx = Math.floor((cx - medioX) / 256); tx <= Math.floor((cx + medioX) / 256); tx++) {
+      for (let ty = Math.floor((cy - medioY) / 256); ty <= Math.floor((cy + medioY) / 256); ty++) {
+        if (ty < 0 || ty >= max) continue
+        const xNorm = ((tx % max) + max) % max
+        salida.push({
+          key: `${z}/${xNorm}/${ty}`,
+          href: PROVEEDOR(z, xNorm, ty),
+          x: 400 + (tx * 256 - cx) * escalaTesela,
+          y: 300 + (ty * 256 - cy) * escalaTesela,
+          w: 256 * escalaTesela
+        })
+      }
+    }
+    return salida
+  }, [zc, vista])
+
+  /** Etiquetas sin solaparse: primero lugares con mas pasajes. */
   const etiquetas = useMemo(() => {
     const colocadas: Array<{ lugar: LugarAtlas; x: number; y: number; fontSize: number }> = []
     const ocupa: Array<{ x1: number; y1: number; x2: number; y2: number }> = []
@@ -158,9 +196,9 @@ export function AtlasView() {
       const [x, y] = proyecta(lugar.lon, lugar.lat)
       if (x < -20 || x > 820 || y < -20 || y > 620) continue
       const activo = seleccion?.nombre === lugar.nombre
-      const querer = activo || vista.escala > 70 || lugar.refs.length >= 2
+      const querer = activo || vista.escala > 90 || lugar.refs.length >= 2
       if (!querer) continue
-      const fontSize = activo ? Math.max(12, vista.escala * 0.08) : Math.max(9, vista.escala * 0.05)
+      const fontSize = activo ? Math.max(12, vista.escala * 0.05) : Math.max(9, vista.escala * 0.03)
       const w = lugar.nombre.length * fontSize * 0.55
       const h = fontSize * 1.2
       if (activo || !choca(x, y - h, w, h)) {
@@ -211,7 +249,7 @@ export function AtlasView() {
           <svg
             ref={svgRef}
             viewBox="0 0 800 600"
-            style={{ width: '100%', height: '100%', background: '#cfe3ef', display: 'block', cursor: arrastre.current ? 'grabbing' : 'grab', touchAction: 'none' }}
+            style={{ width: '100%', height: '100%', background: '#aad3df', display: 'block', cursor: arrastre.current ? 'grabbing' : 'grab', touchAction: 'none' }}
             role="img"
             aria-label={t('atlas.titulo')}
             onPointerDown={alPunteroAbajo}
@@ -222,22 +260,36 @@ export function AtlasView() {
               const rect = svgRef.current!.getBoundingClientRect()
               const px = ((e.clientX - rect.left) / rect.width) * 800
               const py = ((e.clientY - rect.top) / rect.height) * 600
-              zoomEn(1.8, px, py)
+              zoomEn(1.9, px, py)
             }}
           >
-            <g fill="#f6f0e4" stroke="#d8cdb4" strokeWidth="0.7">
+            <g fill="#f2efe9" stroke="#d9d4c8" strokeWidth="0.5">
               {ATLAS_TIERRA.map((anillo, i) => (
                 <polygon key={i} points={CAMINO(anillo, proyecta) + ' Z'} />
               ))}
             </g>
-            <g fill="#cfe3ef" stroke="#9cc3d8" strokeWidth="0.7">
+            <g fill="#aad3df" stroke="#8fbcd4" strokeWidth="0.5">
               {ATLAS_LAGOS.map((anillo, i) => (
                 <polygon key={i} points={CAMINO(anillo, proyecta) + ' Z'} />
               ))}
             </g>
-            <g fill="none" stroke="#7fb3cc" strokeLinecap="round">
+            <g fill="none" stroke="#8fbcd4" strokeLinecap="round" strokeWidth="0.8">
               {ATLAS_RIOS.map((anillo, i) => (
-                <path key={i} d={CAMINO(anillo, proyecta)} strokeWidth={vista.escala > 100 ? GRUESO_RIO * 1.6 : GRUESO_RIO} />
+                <path key={i} d={CAMINO(anillo, proyecta)} />
+              ))}
+            </g>
+            <g>
+              {teselas.map((tesela) => (
+                <image
+                  key={tesela.key}
+                  href={tesela.href}
+                  x={tesela.x}
+                  y={tesela.y}
+                  width={tesela.w}
+                  height={tesela.w}
+                  preserveAspectRatio="xMidYMid slice"
+                  style={{ pointerEvents: 'none' }}
+                />
               ))}
             </g>
             {filtrados.map((lugar) => {
@@ -249,10 +301,10 @@ export function AtlasView() {
                   <circle
                     cx={x}
                     cy={y}
-                    r={activo ? Math.max(5, vista.escala * 0.03) : Math.max(3.2, vista.escala * 0.014)}
+                    r={activo ? 7 : Math.max(3.4, Math.min(6, vista.escala * 0.012))}
                     fill={lugar.probable ? '#c9a08a' : '#b4531f'}
                     stroke={activo ? '#7a3a12' : '#fff'}
-                    strokeWidth={activo ? 1.6 : 0.8}
+                    strokeWidth={activo ? 2 : 1}
                   />
                 </g>
               )
@@ -262,13 +314,13 @@ export function AtlasView() {
               return (
                 <text
                   key={lugar.nombre}
-                  x={x + (activo ? 8 : 5)}
-                  y={y - 5}
+                  x={x + (activo ? 9 : 6)}
+                  y={y - 6}
                   fontSize={fontSize}
-                  fontWeight={activo ? 700 : 400}
-                  fill="#4a2c1a"
-                  stroke="#f6f0e4"
-                  strokeWidth={0.7}
+                  fontWeight={activo ? 700 : 600}
+                  fill="#3d2413"
+                  stroke="#fff"
+                  strokeWidth={2.4}
                   paintOrder="stroke"
                   style={{ pointerEvents: 'none' }}
                 >
@@ -276,12 +328,15 @@ export function AtlasView() {
                 </text>
               )
             })}
+            <text x={798} y={596} fontSize={9} textAnchor="end" fill="#333" opacity={0.8} style={{ pointerEvents: 'none' }}>
+              Tiles © Esri · Datos © OpenStreetMap contributors · Lugares: OpenBible.info (CC BY)
+            </text>
           </svg>
           <div style={{ position: 'absolute', left: 14, bottom: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <button className="btn small" style={{ width: 34 }} aria-label="+" onClick={(e) => { e.stopPropagation(); zoomEn(1.4) }}>
+            <button className="btn small" style={{ width: 34 }} aria-label="+" onClick={(e) => { e.stopPropagation(); zoomEn(1.5) }}>
               +
             </button>
-            <button className="btn small" style={{ width: 34 }} aria-label="-" onClick={(e) => { e.stopPropagation(); zoomEn(1 / 1.4) }}>
+            <button className="btn small" style={{ width: 34 }} aria-label="-" onClick={(e) => { e.stopPropagation(); zoomEn(1 / 1.5) }}>
               −
             </button>
           </div>
