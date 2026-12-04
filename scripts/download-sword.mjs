@@ -20,9 +20,11 @@ const STARTER_BIBLES = [
   'WLC', 'Aleppo', 'OSHB', 'HebModern', 'HebDelitzsch',
   'Vulgate', 'VulgClementine', 'VulgSistine', 'VulgHetzenauer', 'VulgConte',
   'SpaPlatense',
-  /* PT: Almeida1911 es de CrossWire; las demas PT vienen de eBible.org
-   * (no estan en rawzip): porbr2018eb, porbrbsl2022eb, portft2018eb, poronbv2007eb */
-  'PorAlmeida1911',
+  /* PT: 5 versiones sin repetir. PorAlmeida1911 y PorBLivreTR son de
+   * CrossWire; las demas PT vienen de eBible.org (no estan en rawzip):
+   * porbr2018eb (Bíblia Livre 2018), porbrbsl2022eb (Mundial, PD),
+   * poronbv2007eb (Open Nova Bíblia Viva, Biblica CC BY-SA) */
+  'PorAlmeida1911', 'PorBLivreTR',
   'GerElb1871', 'GerSch', 'GerHfa2002',
   'FreSegond1910', 'FreCrampon', 'FreBDM1744',
   'ItaDio', 'ItaRive', 'RomCor', 'PolGdanska', 'RusSynodal', 'UkrOgienko',
