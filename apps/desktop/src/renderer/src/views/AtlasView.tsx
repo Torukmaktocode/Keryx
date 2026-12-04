@@ -7,6 +7,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ATLAS_LUGARES, CANONICAL_BOOKS, type LugarAtlas } from '@keryx/core'
+import { ATLAS_CLASICOS, type LugarClasico } from '@keryx/core/atlas-clasicos'
 import { ATLAS_TIERRA, ATLAS_LAGOS, ATLAS_RIOS } from '@keryx/core/atlas-base'
 import { useAppStore } from '../store/appStore'
 import { useI18n } from '@keryx/i18n'
@@ -46,10 +47,11 @@ const refACodigo = (ref: string): { code: string; chapter: number; verse: number
  * y nombres en un solo idioma — las letras locales de cada pais (arabe,
  * hebreo, griego) no aparecen. Los marcadores biblicos viajan por Web
  * Mercator alineados a estas teselas. */
+/* Estilo de atlas antiguo: relieve sombreado SIN etiquetas ni carreteras
+ * modernas, con un filtro sepia que da tono de mapa del pasado. Los unicos
+ * nombres que se leen son los lugares biblicos del propio dataset. */
 const PROVEEDOR_TERRENO = (z: number, x: number, y: number): string =>
   `https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/${z}/${y}/${x}`
-const PROVEEDOR_FRONTERAS = (z: number, x: number, y: number): string =>
-  `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/${z}/${y}/${x}`
 const ZMIN = 2
 const ZMAX = 13
 
@@ -69,6 +71,8 @@ export function AtlasView() {
   const [consulta, setConsulta] = useState('')
   const [testamento, setTestamento] = useState<'all' | 'ot' | 'nt'>('all')
   const [soloConfirmados, setSoloConfirmados] = useState(false)
+  const [clasicos, setClasicos] = useState(false)
+  const [clasicoSel, setClasicoSel] = useState<LugarClasico | null>(null)
   const [seleccion, setSeleccion] = useState<LugarAtlas | null>(null)
   const [respaldo, setRespaldo] = useState(false)
   const [vista, setVista] = useState(VISTA_INICIAL)
@@ -92,6 +96,15 @@ export function AtlasView() {
       return normaliza(l.nombre).includes(q) || l.refs.some((r) => normaliza(r).includes(q))
     })
   }, [consulta, testamento, soloConfirmados])
+
+  const clasicosVisibles = useMemo(() => {
+    if (!clasicos) return []
+    const q = normaliza(consulta)
+    return ATLAS_CLASICOS.filter((l) => {
+      if (!q) return true
+      return normaliza(l.nombre).includes(q)
+    })
+  }, [clasicos, consulta])
 
   const zoomEn = (factor: number, px?: number, py?: number): void => {
     setVista((v) => {
@@ -159,6 +172,7 @@ export function AtlasView() {
 
   const elegir = (lugar: LugarAtlas | null): void => {
     setSeleccion(lugar)
+    setClasicoSel(null)
     if (lugar) {
       /* zoom de detalle: nivel ~9.2 (zanzaguas del casco urbano) */
       setVista((v) => ({ lon: lugar.lon, lat: lugar.lat, escala: Math.max(v.escala, 380) }))
@@ -194,13 +208,6 @@ export function AtlasView() {
         salida.push({
           key: `t-${z}/${xNorm}/${ty}`,
           href: PROVEEDOR_TERRENO(z, xNorm, ty),
-          x: 400 + (tx * 256 - cx) * escalaTesela,
-          y: 300 + (ty * 256 - cy) * escalaTesela,
-          w: 256 * escalaTesela
-        })
-        salida.push({
-          key: `f-${z}/${xNorm}/${ty}`,
-          href: PROVEEDOR_FRONTERAS(z, xNorm, ty),
           x: 400 + (tx * 256 - cx) * escalaTesela,
           y: 300 + (ty * 256 - cy) * escalaTesela,
           w: 256 * escalaTesela
@@ -265,7 +272,14 @@ export function AtlasView() {
         >
           {t('atlas.soloConfirmados')}
         </button>
-        <button className="btn small ghost" onClick={() => { setVista(VISTA_INICIAL); setSeleccion(null) }}>
+        <button
+          className={`btn small ${clasicos ? '' : 'ghost'}`}
+          aria-pressed={clasicos}
+          onClick={() => setClasicos((v) => !v)}
+        >
+          {t('atlas.clasicos')}
+        </button>
+        <button className="btn small ghost" onClick={() => { setVista(VISTA_INICIAL); setSeleccion(null); setClasicoSel(null) }}>
           {t('atlas.recentrar')}
         </button>
       </div>
@@ -324,10 +338,29 @@ export function AtlasView() {
                   width={tesela.w}
                   height={tesela.w}
                   preserveAspectRatio="xMidYMid slice"
-                  style={{ pointerEvents: 'none' }}
+                  style={{ pointerEvents: 'none', filter: 'sepia(0.3) saturate(0.85)' }}
                 />
               ))}
             </g>
+            {clasicosVisibles.map((lugar) => {
+              const [x, y] = proyecta(lugar.lon, lugar.lat)
+              if (x < -20 || x > 820 || y < -20 || y > 620) return null
+              const activo = clasicoSel?.nombre === lugar.nombre
+              return (
+                <g key={`c-${lugar.nombre}`} onClick={() => { setClasicoSel(lugar); setSeleccion(null) }} style={{ cursor: 'pointer' }}>
+                  <rect
+                    x={x - 3}
+                    y={y - 3}
+                    width={6}
+                    height={6}
+                    fill={activo ? '#5b3a80' : '#8a6bb5'}
+                    stroke="#fff"
+                    strokeWidth={0.9}
+                    transform={`rotate(45 ${x} ${y})`}
+                  />
+                </g>
+              )
+            })}
             {filtrados.map((lugar) => {
               const [x, y] = proyecta(lugar.lon, lugar.lat)
               if (x < -20 || x > 820 || y < -20 || y > 620) return null
@@ -378,7 +411,24 @@ export function AtlasView() {
           </div>
         </div>
         <div className="card" style={{ width: 320, overflow: 'auto', padding: 12 }}>
-          {seleccion ? (
+          {clasicoSel ? (
+            <>
+              <h3 style={{ marginTop: 0 }}>
+                {clasicoSel.nombre}
+                <small style={{ marginLeft: 8, fontWeight: 'normal', color: '#5b3a80' }}>{t('atlas.clasicos')}</small>
+              </h3>
+              <p className="muted" style={{ marginTop: -6 }}>
+                {clasicoSel.lat.toFixed(4)}, {clasicoSel.lon.toFixed(4)}
+              </p>
+              {clasicoSel.epocas && <p>{t('atlas.epocas')}: {clasicoSel.epocas.split(',').filter(Boolean).join(', ')}</p>}
+              {(clasicoSel.desde !== null || clasicoSel.hasta !== null) && (
+                <p className="muted">
+                  {clasicoSel.desde ?? '?'} → {clasicoSel.hasta ?? '?'} a. C./d. C.
+                </p>
+              )}
+              <p className="muted" style={{ fontSize: 12, marginTop: 14 }}>Pleiades (CC BY 3.0) — pleiades.stoa.org</p>
+            </>
+          ) : seleccion ? (
             <>
               <h3 style={{ marginTop: 0 }}>
                 {seleccion.nombre}
@@ -404,6 +454,7 @@ export function AtlasView() {
                 </button>
               </div>
               <p className="muted" style={{ fontSize: 12, marginTop: 14 }}>{t('atlas.fuente')}</p>
+              <p className="muted" style={{ fontSize: 11 }}>Pleiades (CC BY 3.0) — activa el botón "{t('atlas.clasicos')}" para ver el mundo clásico.</p>
             </>
           ) : (
             <>

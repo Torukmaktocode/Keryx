@@ -11,7 +11,8 @@
     "./books": "./src/books.ts",
     "./types": "./src/types.ts",
     "./licencia": "./src/licencia.ts",
-    "./atlas-base": "./src/atlas-base.ts"
+    "./atlas-base": "./src/atlas-base.ts",
+    "./atlas-clasicos": "./src/atlas-clasicos.ts"
   },
   "dependencies": {
     "zod": "^4.6.5"

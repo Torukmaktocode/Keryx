@@ -57,6 +57,8 @@ export const pt: Record<TranslationKey, string> = {
 'atlas.abrirEstudio': 'Abrir no Estudo',
 'atlas.verArqueologia': 'Ver no Estudo (dicionário)',
 'atlas.fuente': 'Fonte: OpenBible.info Bible Geocoding (CC BY 4.0). Localizações prováveis não estão confirmadas arqueologicamente.',
+  'atlas.clasicos': 'Mundo clássico',
+  'atlas.epocas': 'Épocas',
 'atlas.intro': 'Busque um lugar bíblico ou clique no mapa. Cada ficha liga ao trecho e ao dicionário arqueológico do Estudo.',
   'lexis.griego': 'Grego (NT)',
   'lexis.hebreo': 'Hebraico (AT)',
