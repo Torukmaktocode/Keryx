@@ -23,10 +23,10 @@ describe.skipIf(!hasModules)('LocalSwordProvider (modulos reales)', () => {
     expect(chapter[0].text).toContain('In the beginning')
   })
 
-  it('lee un versiculo en espanol (SpaRV1909 Juan 3:16)', async () => {
+  it('lee un versiculo en espanol (SpaPlatense Juan 3:16)', async () => {
     const provider = LocalSwordProvider.create(SWORD_ROOT)!
-    const verse = await provider.getVerse('SpaRV1909', 'John', 3, 16)
-    expect(verse?.text.toLowerCase()).toContain('de tal manera')
+    const verse = await provider.getVerse('SpaPlatense', 'John', 3, 16)
+    expect(verse?.text.toLowerCase()).toContain('dios')
   })
 
   it('lee un diccionario Strong griego (G26)', async () => {

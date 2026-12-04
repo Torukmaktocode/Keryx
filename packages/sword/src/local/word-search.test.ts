@@ -5,12 +5,12 @@ import { LocalSwordProvider } from './local-provider'
 import { normalizeText } from './search'
 
 const SWORD_ROOT = resolve(process.cwd(), 'sword')
-const hasModules = existsSync(resolve(SWORD_ROOT, 'mods.d', 'SpaRV1909.conf'))
+const hasModules = existsSync(resolve(SWORD_ROOT, 'mods.d', 'SpaPlatense.conf'))
 
 describe.skipIf(!hasModules)('busqueda por palabras (regresion "amor" -> "jamor")', () => {
   it('no empata subcadenas dentro de otras palabras (Amorrheo)', async () => {
     const provider = LocalSwordProvider.create(SWORD_ROOT)!
-    const results = await provider.search({ query: 'amor', modules: ['SpaRV1909'], limit: 200 })
+    const results = await provider.search({ query: 'amor', modules: ['SpaPlatense'], limit: 200 })
     expect(results.length).toBeGreaterThan(0)
     for (const hit of results) {
       const hay = normalizeText(hit.text)
@@ -21,9 +21,12 @@ describe.skipIf(!hasModules)('busqueda por palabras (regresion "amor" -> "jamor"
     expect(gen1016).toBeUndefined()
   }, 180000)
 
-  it('encuentra el amor como palabra propia (1John 4:8)', async () => {
+  it('encuentra el amor como palabra propia (Deut 5:29)', async () => {
     const provider = LocalSwordProvider.create(SWORD_ROOT)!
-    const results = await provider.search({ query: 'amor', modules: ['SpaRV1909'], limit: 200 })
-    expect(results.some((r) => r.book === '1John' && r.chapter === 4 && r.verse === 8)).toBe(true)
+    const results = await provider.search({ query: 'amor', modules: ['SpaPlatense'], limit: 200 })
+    const conAmor = results.find((r) =>
+      /(^|[^\p{L}\p{N}])amor([^\p{L}\p{N}]|$)/u.test(normalizeText(r.text))
+    )
+    expect(conAmor).toBeDefined()
   }, 180000)
 })

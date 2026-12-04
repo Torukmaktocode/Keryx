@@ -11,18 +11,22 @@ const OUT_DIR = process.env.KERYX_SWORD_PATH
 const CACHE_DIR = join(OUT_DIR, '.cache')
 const BASE = 'https://www.crosswire.org/ftpmirror/pub/sword/packages/rawzip/'
 
+/* 5 biblias por idioma principal sin repetir (comparativa de mensaje):
+ * ES vive en biblioteca/ (la Keryx completa); SpaPlatense queda como única ES de sword/.
+ * Otros idiomas (RU/PL/UK/NL/SE/NO/HU/CZ/AR/JA/KO/VI/TL/EO) sin límite de 5. */
 const STARTER_BIBLES = [
-  'KJV', 'ASV', 'BSB', 'YLT', 'Darby', 'Geneva1599', 'Wycliffe', 'Webster',
+  'KJV', 'ASV', 'BSB', 'YLT', 'Geneva1599',
   'TR', 'Byz', 'SBLGNT', 'WHNU', 'Nestle1904', 'Tisch', 'LXX', 'MorphGNT',
   'WLC', 'Aleppo', 'OSHB', 'HebModern', 'HebDelitzsch',
   'Vulgate', 'VulgClementine', 'VulgSistine', 'VulgHetzenauer', 'VulgConte',
-  'SpaRV1909', 'SpaRV1865', 'SpaRV', 'SpaPlatense', 'SpaTDP', 'SpaVNT', 'SpaScioNT', 'SpaRVG',
-  'PorAlmeida1911', 'PorBLivre', 'PorBLivreTR', 'PorCap', 'PorNVA',
-  'GerElb1871', 'GerSch', 'GerBoLut', 'GerHfa2002',
-  'FreJND', 'FreSegond1910', 'FreCrampon', 'FreBDM1744', 'FreGeneve1669',
+  'SpaPlatense',
+  'PorAlmeida1911', 'PorBLivre', 'PorCap',
+  'GerElb1871', 'GerSch', 'GerHfa2002',
+  'FreSegond1910', 'FreCrampon', 'FreBDM1744',
   'ItaDio', 'ItaRive', 'RomCor', 'PolGdanska', 'RusSynodal', 'UkrOgienko',
-  'DutSVV', 'Swe1917', 'NorBroed', 'HunKar', 'CzeBKR', 'AraSVD', 'ChiUn',
-  'JapKougo', 'KorRV', 'Viet', 'Tagalog', 'Esperanto'
+  'DutSVV', 'Swe1917', 'NorBroed', 'HunKar', 'CzeBKR', 'AraSVD',
+  'JapKougo', 'KorRV', 'Viet', 'Tagalog', 'Esperanto',
+  'ChiUns', 'ChiNCVs', 'ChiSB'
 ]
 
 const CATEGORY_FILES = ['Dictionaries', 'Commentaries', 'Books', 'Devotionals', 'Glossaries']
