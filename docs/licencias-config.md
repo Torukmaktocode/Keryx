@@ -1,6 +1,6 @@
 # Configuración de licencias (checklist del pastor)
 
-Cuentas: Supabase `mxwdtlvbturopelyolli` · Cloudflare `c4010d4b7fa3981a6278aa49749734c7` · Hotmart producto `8968763`.
+Cuentas: Supabase `mxwdtlvbturopelyolli` · Cloudflare `c4010d4b7fa3981a6278aa49749734c7` · Hotmart producto `W108487778S` (checkout `https://pay.hotmart.com/W108487778S`, verificado 2026-12-04).
 
 > Regla de oro: los PEM, secretos y tokens NUNCA van al repo ni al chat.
 > El PEM privado solo se pega en `npx wrangler secret put`; el público solo
@@ -37,7 +37,7 @@ Copiar: Project URL (`https://mxwdtlvbturopelyolli.supabase.co`, base REST
    (`typecheck` + `lint` + `test` + `eval` + `eval:trad`) + commit + build de
    instaladores (`npm run build:win`).
 
-## 3. Hotmart (producto 8968763)
+## 3. Hotmart (producto W108487778S)
 
 1. Herramientas → Webhook (API y notificaciones) → + Registrar webhook.
 2. Eventos: "Compra aprobada/completada" + "Reembolso/Cancelación".
@@ -46,6 +46,15 @@ Copiar: Project URL (`https://mxwdtlvbturopelyolli.supabase.co`, base REST
 5. Área de miembros externa: usar la URL del checkout/descarga de la app.
 
 ## 4. Prueba extremo a extremo (con tarjeta real)
+
+> Si el checkout abre `pay.hotmart.com/error?errorMessage=008`, Hotmart
+> rechaza el enlace: el producto no está PUBLICADO, no tiene oferta de pago
+> activa o el checkout público no está habilitado (o el ID del enlace es
+> viejo — ocurrió con el `8968763` original). Verificar en el panel
+> (Estado = Publicada, Configuración de pago con precio y método, Checkout
+> con enlace público activo), copiar el enlace oficial de checkout y pegarlo
+> en `CHECKOUT_URL` (`packages/core/src/licencia.ts`). Enlace vigente:
+> `https://pay.hotmart.com/W108487778S` (KERYX 2026, $21.709 CLP/mes + trial 7 días).
 
 1. Comprar la suscripción → esperar aprobación.
 2. Abrir Keryx → login con el email de la compra → debe entrar con estado activa.

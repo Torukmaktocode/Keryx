@@ -13,4 +13,4 @@ export interface LicenciaError {
 }
 
 export const BACKEND_URL = 'https://keryx-licencias.keryx-backend.workers.dev'
-export const CHECKOUT_URL = 'https://pay.hotmart.com/8968763'
+export const CHECKOUT_URL = 'https://pay.hotmart.com/W108487778S'
