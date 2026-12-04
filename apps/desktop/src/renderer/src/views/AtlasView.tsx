@@ -1,51 +1,19 @@
 /**
- * Keryx Atlas — geografía bíblica histórica (Fase 1, MVP).
- * 0 tokens, datos locales (OpenBible.info Bible Geocoding, CC BY 4.0),
- * sin servidores de teselas: el mapa se dibuja en SVG con proyección
- * equirectangular y cuerpos de agua mínimos para orientar.
+ * Keryx Atlas — geografía bíblica histórica (Fase 1).
+ * 0 tokens, datos locales: lugares de OpenBible.info (CC BY 4.0) sobre
+ * base cartográfica de Natural Earth 50m (dominio público) renderizada
+ * en SVG. Zoom anclado al ratón, arrastre, doble clic para acercar,
+ * etiquetas sin solaparse y centrado al elegir un lugar.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ATLAS_LUGARES, CANONICAL_BOOKS, type LugarAtlas } from '@keryx/core'
+import { ATLAS_TIERRA, ATLAS_LAGOS, ATLAS_RIOS } from '@keryx/core/atlas-base'
 import { useAppStore } from '../store/appStore'
 import { useI18n } from '@keryx/i18n'
 import { normaliza } from '../lib/atlasBusqueda'
 
-/* Cuerpos de agua mínimos: costa del Mediterráneo, ríos y lagos interiores.
- * Coordenadas [lon, lat] aproximadas, suficiente para orientar la vista. */
-const COSTA_MEDITERRANEO: Array<[number, number]> = [
-  [34.4, 31.3], [34.9, 32.6], [35.0, 33.0], [34.8, 33.4], [35.6, 34.0],
-  [35.5, 34.6], [35.9, 35.2], [35.9, 35.9], [36.1, 36.5], [36.6, 37.1],
-  [36.2, 38.2], [35.9, 39.2], [35.4, 40.2], [36.2, 41.3], [36.6, 42.2],
-  [36.3, 43.0], [35.6, 43.8], [34.6, 44.3], [33.5, 44.3], [32.4, 43.6],
-  [31.6, 42.6], [31.2, 41.4], [30.6, 40.3], [29.4, 39.5], [28.0, 39.0],
-  [26.6, 38.9], [25.0, 38.6], [23.9, 38.3], [23.0, 37.7], [22.0, 37.0],
-  [21.0, 36.6], [19.9, 36.0]
-]
-const GALILEA: Array<[number, number]> = [
-  [35.58, 32.88], [35.64, 32.9], [35.68, 32.8], [35.64, 32.68],
-  [35.55, 32.7], [35.53, 32.8]
-]
-const MUERTO: Array<[number, number]> = [
-  [35.55, 31.75], [35.63, 31.75], [35.56, 31.4], [35.5, 31.15],
-  [35.44, 31.3], [35.47, 31.6]
-]
-const JORDAN: Array<[number, number]> = [
-  [35.65, 33.1], [35.6, 32.9], [35.66, 32.7], [35.6, 32.55],
-  [35.63, 32.4], [35.56, 32.2], [35.58, 32.05], [35.52, 31.85],
-  [35.55, 31.75], [35.5, 31.15]
-]
-const EUFRATES: Array<[number, number]> = [
-  [36.5, 39.0], [37.8, 38.6], [38.8, 37.4], [40.0, 36.7],
-  [40.9, 35.9], [42.0, 35.1], [43.5, 34.8], [44.4, 34.1]
-]
-const NILE: Array<[number, number]> = [
-  [32.9, 30.5], [32.6, 29.5], [32.9, 28.5], [32.5, 27.0],
-  [32.9, 25.5], [32.6, 24.0], [31.5, 23.0], [30.5, 25.0], [30.2, 27.0]
-]
-const AGUA = { COSTA_MEDITERRANEO, GALILEA, MUERTO, JORDAN, EUFRATES, NILE }
-
-const CAMINO = (puntos: Array<[number, number]>, proyecta: (lon: number, lat: number) => [number, number]): string =>
-  puntos.map(([lon, lat], i) => `${i === 0 ? 'M' : 'L'}${proyecta(lon, lat)[0].toFixed(1)} ${proyecta(lon, lat)[1].toFixed(1)}`).join(' ')
+const CAMINO = (anillo: number[][], proyecta: (lon: number, lat: number) => [number, number]): string =>
+  anillo.map(([lon, lat], i) => `${i === 0 ? 'M' : 'L'}${proyecta(lon, lat)[0].toFixed(1)} ${proyecta(lon, lat)[1].toFixed(1)}`).join(' ')
 
 const A_LAS: Record<string, string> = {
   Gen: 'Gen', Exod: 'Exod', Lev: 'Lev', Num: 'Num', Deut: 'Deut', Josh: 'Josh',
@@ -74,6 +42,11 @@ const refACodigo = (ref: string): { code: string; chapter: number; verse: number
   return { code, chapter, verse }
 }
 
+const VISTA_INICIAL = { lon: 36.5, lat: 32.5, escala: 42 }
+const ESCALA_MIN = 14
+const ESCALA_MAX = 900
+const GRUESO_RIO = 0.9
+
 export function AtlasView() {
   const { t } = useI18n()
   const setNav = useAppStore((s) => s.setNav)
@@ -82,8 +55,9 @@ export function AtlasView() {
   const [testamento, setTestamento] = useState<'all' | 'ot' | 'nt'>('all')
   const [soloConfirmados, setSoloConfirmados] = useState(false)
   const [seleccion, setSeleccion] = useState<LugarAtlas | null>(null)
-  const [vista, setVista] = useState({ lon: 36.5, lat: 32.5, escala: 42 })
+  const [vista, setVista] = useState(VISTA_INICIAL)
   const svgRef = useRef<SVGSVGElement>(null)
+  const arrastre = useRef<{ x: number; y: number; lon: number; lat: number } | null>(null)
 
   const proyecta = (lon: number, lat: number): [number, number] => [
     (lon - vista.lon) * vista.escala + 400,
@@ -100,26 +74,67 @@ export function AtlasView() {
     })
   }, [consulta, testamento, soloConfirmados])
 
+  /** Zoom anclado: el punto bajo el ratón queda fijo al acercar/alejar. */
+  const zoomEn = (factor: number, px?: number, py?: number): void => {
+    setVista((v) => {
+      const x = px ?? 400
+      const y = py ?? 300
+      const escalaNueva = Math.min(ESCALA_MAX, Math.max(ESCALA_MIN, v.escala * factor))
+      if (escalaNueva === v.escala) return v
+      const lonRaton = v.lon + (x - 400) / v.escala
+      const latRaton = v.lat - (y - 300) / (v.escala * 1.28)
+      return {
+        escala: escalaNueva,
+        lon: lonRaton - (x - 400) / escalaNueva,
+        lat: latRaton + (y - 300) / (escalaNueva * 1.28)
+      }
+    })
+  }
+
   useEffect(() => {
     const svg = svgRef.current
     if (!svg) return
     const rueda = (e: WheelEvent): void => {
       e.preventDefault()
-      const factor = e.deltaY < 0 ? 1.25 : 0.8
-      setVista((v) => ({ ...v, escala: Math.min(400, Math.max(12, v.escala * factor)) }))
+      const rect = svg.getBoundingClientRect()
+      const px = ((e.clientX - rect.left) / rect.width) * 800
+      const py = ((e.clientY - rect.top) / rect.height) * 600
+      zoomEn(e.deltaY < 0 ? 1.3 : 1 / 1.3, px, py)
     }
     svg.addEventListener('wheel', rueda, { passive: false })
     return () => svg.removeEventListener('wheel', rueda)
   }, [])
 
-  useEffect(() => {
-    if (!seleccion) return
-    const a = filtrados.find((l) => l.nombre === seleccion.nombre)
-    if (!a) return
-    const [x, y] = proyecta(a.lon, a.lat)
-    const fuera = x < 60 || x > 740 || y < 60 || y > 540
-    if (fuera) setVista((v) => ({ ...v, lon: a.lon, lat: a.lat }))
-  }, [seleccion])
+  const alPunteroAbajo = (e: React.PointerEvent<SVGSVGElement>): void => {
+    if (e.button !== 0) return
+    ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
+    arrastre.current = { x: e.clientX, y: e.clientY, lon: vista.lon, lat: vista.lat }
+  }
+  const alPunteroMover = (e: React.PointerEvent<SVGSVGElement>): void => {
+    const d = arrastre.current
+    if (!d) return
+    const svg = svgRef.current
+    if (!svg) return
+    const rect = svg.getBoundingClientRect()
+    const dx = ((e.clientX - d.x) / rect.width) * 800
+    const dy = ((e.clientY - d.y) / rect.height) * 600
+    setVista((v) => ({
+      ...v,
+      lon: d.lon - dx / v.escala,
+      lat: d.lat + dy / (v.escala * 1.28)
+    }))
+  }
+  const alPunteroArriba = (): void => {
+    arrastre.current = null
+  }
+
+  /** Al elegir un lugar: centra la vista y acerca hasta verlo con etiqueta. */
+  const elegir = (lugar: LugarAtlas | null): void => {
+    setSeleccion(lugar)
+    if (lugar) {
+      setVista((v) => ({ lon: lugar.lon, lat: lugar.lat, escala: Math.max(v.escala, 170) }))
+    }
+  }
 
   const abrirEnEstudio = (lugar: LugarAtlas, ref?: string): void => {
     const parsed = ref ? refACodigo(ref) : null
@@ -130,6 +145,32 @@ export function AtlasView() {
       openStudyTarget({ dictKey: lugar.nombre })
     }
   }
+
+  /** Etiquetas sin solaparse: primero los lugares con mas pasajes, el
+   * seleccionado siempre. Doble clic acerca al punto. */
+  const etiquetas = useMemo(() => {
+    const colocadas: Array<{ lugar: LugarAtlas; x: number; y: number; fontSize: number }> = []
+    const ocupa: Array<{ x1: number; y1: number; x2: number; y2: number }> = []
+    const choca = (x: number, y: number, w: number, h: number): boolean =>
+      ocupa.some((r) => x - w < r.x2 && x + w > r.x1 && y - h < r.y2 && y + h > r.y1)
+    const orden = [...filtrados].sort((a, b) => b.refs.length - a.refs.length)
+    for (const lugar of orden) {
+      const [x, y] = proyecta(lugar.lon, lugar.lat)
+      if (x < -20 || x > 820 || y < -20 || y > 620) continue
+      const activo = seleccion?.nombre === lugar.nombre
+      const querer = activo || vista.escala > 70 || lugar.refs.length >= 2
+      if (!querer) continue
+      const fontSize = activo ? Math.max(12, vista.escala * 0.08) : Math.max(9, vista.escala * 0.05)
+      const w = lugar.nombre.length * fontSize * 0.55
+      const h = fontSize * 1.2
+      if (activo || !choca(x, y - h, w, h)) {
+        colocadas.push({ lugar, x, y, fontSize })
+        ocupa.push({ x1: x, y1: y - h, x2: x + w, y2: y + 6 })
+      }
+      if (colocadas.length > 90) break
+    }
+    return colocadas
+  }, [filtrados, vista, seleccion])
 
   return (
     <div className="view-body atlas" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
@@ -161,55 +202,89 @@ export function AtlasView() {
         >
           {t('atlas.soloConfirmados')}
         </button>
-        <button className="btn small ghost" onClick={() => setVista({ lon: 36.5, lat: 32.5, escala: 42 })}>
+        <button className="btn small ghost" onClick={() => { setVista(VISTA_INICIAL); setSeleccion(null) }}>
           {t('atlas.recentrar')}
         </button>
       </div>
       <div style={{ display: 'flex', flex: 1, minHeight: 0, gap: 10, padding: '0 12px 12px' }}>
-        <div className="card" style={{ flex: 1, overflow: 'hidden' }}>
+        <div className="card" style={{ flex: 1, overflow: 'hidden', position: 'relative' }}>
           <svg
             ref={svgRef}
             viewBox="0 0 800 600"
-            style={{ width: '100%', height: '100%', background: 'var(--bg, #faf6ef)', display: 'block' }}
+            style={{ width: '100%', height: '100%', background: '#cfe3ef', display: 'block', cursor: arrastre.current ? 'grabbing' : 'grab', touchAction: 'none' }}
             role="img"
             aria-label={t('atlas.titulo')}
+            onPointerDown={alPunteroAbajo}
+            onPointerMove={alPunteroMover}
+            onPointerUp={alPunteroArriba}
+            onPointerLeave={alPunteroArriba}
+            onDoubleClick={(e) => {
+              const rect = svgRef.current!.getBoundingClientRect()
+              const px = ((e.clientX - rect.left) / rect.width) * 800
+              const py = ((e.clientY - rect.top) / rect.height) * 600
+              zoomEn(1.8, px, py)
+            }}
           >
-            <polygon
-              points={`${COSTA_MEDITERRANEO.map(([lon, lat]) => proyecta(lon, lat).map((n) => n.toFixed(1)).join(',')).join(' ')} ${proyecta(19.9, 27).join(',')} ${proyecta(34.4, 27).join(',')}`}
-              fill="#cfe3ef"
-            />
-            {AGUA.GALILEA && (
-              <polygon points={CAMINO(AGUA.GALILEA, proyecta) + ' Z'} fill="#cfe3ef" stroke="#9cc3d8" strokeWidth="0.6" />
-            )}
-            {AGUA.MUERTO && (
-              <polygon points={CAMINO(AGUA.MUERTO, proyecta) + ' Z'} fill="#cfe3ef" stroke="#9cc3d8" strokeWidth="0.6" />
-            )}
-            <path d={CAMINO(AGUA.JORDAN, proyecta)} fill="none" stroke="#9cc3d8" strokeWidth="1.4" />
-            <path d={CAMINO(AGUA.EUFRATES, proyecta)} fill="none" stroke="#9cc3d8" strokeWidth="1.2" />
-            <path d={CAMINO(AGUA.NILE, proyecta)} fill="none" stroke="#9cc3d8" strokeWidth="1.4" />
+            <g fill="#f6f0e4" stroke="#d8cdb4" strokeWidth="0.7">
+              {ATLAS_TIERRA.map((anillo, i) => (
+                <polygon key={i} points={CAMINO(anillo, proyecta) + ' Z'} />
+              ))}
+            </g>
+            <g fill="#cfe3ef" stroke="#9cc3d8" strokeWidth="0.7">
+              {ATLAS_LAGOS.map((anillo, i) => (
+                <polygon key={i} points={CAMINO(anillo, proyecta) + ' Z'} />
+              ))}
+            </g>
+            <g fill="none" stroke="#7fb3cc" strokeLinecap="round">
+              {ATLAS_RIOS.map((anillo, i) => (
+                <path key={i} d={CAMINO(anillo, proyecta)} strokeWidth={vista.escala > 100 ? GRUESO_RIO * 1.6 : GRUESO_RIO} />
+              ))}
+            </g>
             {filtrados.map((lugar) => {
               const [x, y] = proyecta(lugar.lon, lugar.lat)
               if (x < -20 || x > 820 || y < -20 || y > 620) return null
               const activo = seleccion?.nombre === lugar.nombre
               return (
-                <g key={lugar.nombre} onClick={() => setSeleccion(lugar)} style={{ cursor: 'pointer' }}>
+                <g key={lugar.nombre} onClick={() => elegir(lugar)} style={{ cursor: 'pointer' }}>
                   <circle
                     cx={x}
                     cy={y}
-                    r={activo ? 5 : 3.2}
+                    r={activo ? Math.max(5, vista.escala * 0.03) : Math.max(3.2, vista.escala * 0.014)}
                     fill={lugar.probable ? '#c9a08a' : '#b4531f'}
                     stroke={activo ? '#7a3a12' : '#fff'}
                     strokeWidth={activo ? 1.6 : 0.8}
                   />
-                  {(activo || vista.escala > 90) && (
-                    <text x={x + 5} y={y - 4} fontSize={activo ? 12 : 9} fill="#4a2c1a" style={{ pointerEvents: 'none' }}>
-                      {lugar.nombre}
-                    </text>
-                  )}
                 </g>
               )
             })}
+            {etiquetas.map(({ lugar, x, y, fontSize }) => {
+              const activo = seleccion?.nombre === lugar.nombre
+              return (
+                <text
+                  key={lugar.nombre}
+                  x={x + (activo ? 8 : 5)}
+                  y={y - 5}
+                  fontSize={fontSize}
+                  fontWeight={activo ? 700 : 400}
+                  fill="#4a2c1a"
+                  stroke="#f6f0e4"
+                  strokeWidth={0.7}
+                  paintOrder="stroke"
+                  style={{ pointerEvents: 'none' }}
+                >
+                  {lugar.nombre}
+                </text>
+              )
+            })}
           </svg>
+          <div style={{ position: 'absolute', left: 14, bottom: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <button className="btn small" style={{ width: 34 }} aria-label="+" onClick={(e) => { e.stopPropagation(); zoomEn(1.4) }}>
+              +
+            </button>
+            <button className="btn small" style={{ width: 34 }} aria-label="-" onClick={(e) => { e.stopPropagation(); zoomEn(1 / 1.4) }}>
+              −
+            </button>
+          </div>
         </div>
         <div className="card" style={{ width: 320, overflow: 'auto', padding: 12 }}>
           {seleccion ? (
@@ -236,9 +311,6 @@ export function AtlasView() {
                 <button className="btn small" onClick={() => abrirEnEstudio(seleccion, seleccion.refs[0])}>
                   {t('atlas.abrirEstudio')}
                 </button>
-                <button className="btn small ghost" onClick={() => openStudyTarget({ dictKey: seleccion.nombre })}>
-                  {t('atlas.verArqueologia')}
-                </button>
               </div>
               <p className="muted" style={{ fontSize: 12, marginTop: 14 }}>{t('atlas.fuente')}</p>
             </>
@@ -248,7 +320,7 @@ export function AtlasView() {
               <p className="muted">{t('atlas.intro')}</p>
               <div className="coverage-chips" style={{ marginTop: 10 }}>
                 {filtrados.slice(0, 60).map((lugar) => (
-                  <button key={lugar.nombre} className="coverage-chip" onClick={() => setSeleccion(lugar)}>
+                  <button key={lugar.nombre} className="coverage-chip" onClick={() => elegir(lugar)}>
                     {lugar.nombre}
                   </button>
                 ))}
