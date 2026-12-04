@@ -11,6 +11,7 @@
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "build:win": "electron-vite build && electron-builder --win",
+    "build:win:lite": "electron-vite build && set KERYX_LIVIANO=1&& electron-builder --win",
     "build:mac": "electron-vite build && electron-builder --mac",
     "build:linux": "electron-vite build && electron-builder --linux"
   },

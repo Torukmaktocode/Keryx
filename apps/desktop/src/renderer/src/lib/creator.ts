@@ -462,7 +462,7 @@ export function composeFromDossier(
     '',
     LOCAL_NOTICE,
     '',
-    `> Estilo sugerido: voz de **${persona.name}** · Fuentes ancladas: **${dossier.citations.length}** de ${dossier.citations.length} módulos · Dosier: ${dossier.chars} caracteres.`,
+    `> Estilo sugerido: voz de **${persona.name}** · Fuentes ancladas: **${dossier.citations.length}** citas de **${new Set(dossier.citations.map((c) => c.module)).size}** módulos · Dosier: ${dossier.chars} caracteres.`,
     ''
   ]
 
@@ -705,7 +705,11 @@ export function composeSermonSkeleton(kind: CreatorKind, query: string, dossier:
   const lines: string[] = [
     `# ${TITLE_FOR.crearsermon}: ${ref}`,
     '',
-    `> Voz: **${persona.id === 'none' ? 'tu propio estilo' : persona.name}** — ${personaDirective(persona) || 'sin estilo prestado'} · Ensamblado por sub-agentes de codigo · Fuentes ancladas: **${dossier.citations.length}** de ${new Set(dossier.citations.map((c) => c.module)).size} módulos.`,
+    `> Voz: **${persona.id === 'none' ? 'tu propio estilo' : persona.name}** — ${personaDirective(persona) || 'sin estilo prestado'} · Ensamblado por sub-agentes de codigo · Fuentes ancladas: **${dossier.citations.length}** citas de **${new Set(dossier.citations.map((c) => c.module)).size}** módulos.`,
+    '',
+    '## Oración inicial',
+    '',
+    `> Señor, mientras abrimos tu Palabra en ${ref}, abre también nuestros ojos y nuestro corazón: que tu Espíritu nos muestre lo que dices en este texto, nos lo haga vivo y nos lo haga obediente. Prepara a los que escuchan: quita distracciones, siembra expectativa y dame fidelidad a tu Palabra. En el nombre de Jesús, amén.`,
     '',
     '## Gancho',
     '',
@@ -746,7 +750,7 @@ export function composeSermonSkeleton(kind: CreatorKind, query: string, dossier:
 
   if (strongLines.length) {
     lines.push('## Palabras originales', '')
-    lines.push(...strongLines.slice(0, 2).map((entry) => `- ${shortEntry(entry, 240)}`), '')
+    lines.push(...strongLines.slice(0, 3).map((entry) => `- ${shortEntry(entry, 320)}`), '')
   }
 
   lines.push('## El mensaje', '')
@@ -764,10 +768,34 @@ export function composeSermonSkeleton(kind: CreatorKind, query: string, dossier:
       const evidence = shortEntry(evidences[index] ?? illusLines[index] ?? '')
       lines.push(`> *Señal para predicar:* «${SIGNALS[index] ?? `Para el punto ${index + 1}, te pido que mires…`}»`, '')
       lines.push(`### ${index + 1}. ${title}`)
+      // cuerpo denso: el punto abre con el TEXTO anclado (lectura viva),
+      // sigue la EXPLICACION del comentario y cierra con su puente.
+      const textoDelPunto = textLines[index] ?? (index === 0 ? textLines[0] : '')
+      if (textoDelPunto) lines.push('', `> *Texto:* ${shortEntry(textoDelPunto, 260)}`)
       if (evidence) lines.push('', `${evidence}`)
+      const detalle = shortEntry(topicLines[index] ?? theoLines[index] ?? '', 220)
+      if (detalle) lines.push('', `*Detalle de fondo:* ${detalle}`)
       lines.push('', `*Puente:* [[PUENTE ${index + 1}]]`, '')
+      // ritmo expositivo: pausa guiada entre puntos (estilo lectura viva)
+      if (index < points.length - 1) {
+        lines.push('> *Pausa. Vuelve al texto y léelo otra vez en voz alta antes de avanzar.*', '')
+      }
     })
     void page
+  }
+
+  // Textos paralelos para leer en voz alta (Piper los teje en el cuerpo).
+  const paralelos = sectionEntries(dossier, 'referencia')
+  if (paralelos.length) {
+    lines.push('## Textos paralelos', '')
+    lines.push(...paralelos.slice(0, 3).map((entry) => `- ${shortEntry(entry, 260)}`), '')
+  }
+
+  // Dificultades del texto (critica textual real: Metzger/aparato).
+  const criticas = sectionEntries(dossier, 'critico')
+  if (criticas.length) {
+    lines.push('## Dificultades y aclaraciones del texto', '')
+    lines.push(...criticas.slice(0, 2).map((entry) => `- ${shortEntry(entry, 300)}`), '')
   }
 
   const citaLines = sectionEntries(dossier, 'cita')
@@ -807,7 +835,9 @@ export function composeSermonSkeleton(kind: CreatorKind, query: string, dossier:
   lines.push('## Frase para meditar', '', '[[MEDITACION]]', '')
   lines.push('> **Señal para predicar:** «Y para concluir…»', '')
 
-  const recap = gran || 'Vuelve al texto central y repítelo a la congregación.'
+  const recap = points.length
+    ? `Recapitulemos lo dicho: ${points.map((p, i) => `${i + 1}) ${p}`).join(' · ')}. Y todo se sostiene sobre el texto: ${ref}.`
+    : gran || 'Vuelve al texto central y repítelo a la congregación.'
   if (persona.id !== 'none') {
     lines.push(
       '## Cierre del sermón',
@@ -1147,15 +1177,23 @@ export async function runCreator(
       })
       aiMs += performance.now() - t0
       const pieces = parseSnippets(result.text)
+      // Piso de profundidad: una pieza de voz DEBIL no degrada el documento —
+      // si el IA devuelve poco, se conserva el cuerpo determinista anclado.
+      const masDenso = (ia: string | undefined, base: string | undefined, min: number): string => {
+        const candidata = (ia ?? '').trim()
+        if (candidata.length >= min) return candidata
+        const caida = (base ?? '').trim()
+        return caida.length >= min ? caida : candidata || caida
+      }
       const voiced = {
         ...doc,
-        gancho: { ...doc.gancho, text: pieces.hook },
-        intro: { ...doc.intro, text: pieces.intro },
-        meditacion: { ...doc.meditacion, text: pieces.meditation },
-        oracion: { ...doc.oracion, text: pieces.prayer },
+        gancho: { ...doc.gancho, text: masDenso(pieces.hook, doc.gancho.text, 260) },
+        intro: { ...doc.intro, text: masDenso(pieces.intro, doc.intro.text, 420) },
+        meditacion: { ...doc.meditacion, text: masDenso(pieces.meditation, doc.meditacion.text, 340) },
+        oracion: { ...doc.oracion, text: masDenso(pieces.prayer, doc.oracion.text, 300) },
         puntos: doc.puntos.map((punto, index) => ({
           ...punto,
-          bridge: { ...punto.bridge, text: pieces.bridges[index] }
+          bridge: { ...punto.bridge, text: masDenso(pieces.bridges[index], punto.bridge.text, 160) }
         }))
       }
       return {

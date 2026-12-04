@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type JSX } from 'react'
 import { useI18n } from '@keryx/i18n'
 import { useAppStore } from '../store/appStore'
 import { buildSlides, parsePuleo, pidePuleo, type PSlide } from '../lib/presentation'
+import { TextoTraducido } from '../components/TextoTraducido'
 import { api } from '../lib/api'
 import {
   fondosDeTema,
@@ -201,16 +202,22 @@ export function PresentacionesView() {
                     className="slide-title"
                     style={slide.kind === 'titulo' ? { fontSize: '6.6cqw' } : undefined}
                   >
-                    {slide.title}
+                    <TextoTraducido plain={slide.title} lang="es" />
                   </h3>
                   {slide.lines.length > 0 && (
                     <ul className="slide-lines">
                       {slide.lines.map((line, lineIndex) => (
-                        <li key={lineIndex}>{line}</li>
+                        <li key={lineIndex}>
+                          <TextoTraducido plain={line} lang="es" />
+                        </li>
                       ))}
                     </ul>
                   )}
-                  {slide.quote && <p className="slide-quote">{slide.quote}</p>}
+                  {slide.quote && (
+                    <p className="slide-quote">
+                      <TextoTraducido plain={slide.quote} lang="es" />
+                    </p>
+                  )}
                 </div>
                 <span className="slide-num" style={{ color: textColor }}>
                   {index + 1}

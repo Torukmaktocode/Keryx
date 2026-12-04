@@ -6,7 +6,7 @@
  * con recorte de tamano y presupuesto global. El "cerebro" (IA o el composer
  * local) solo REDACTA por encima del dosier.
  */
-import { bookName, CANONICAL_BOOKS, type CoalicionItem, type ModuleCoverage, type SwordModule } from '@keryx/core'
+import { bookName, CANONICAL_BOOKS, textoLimpio, type CoalicionItem, type ModuleCoverage, type SwordModule } from '@keryx/core'
 import { api } from './api'
 import { parseReference } from './reference'
 import { moduleLabel } from './modules'
@@ -140,9 +140,10 @@ function shortName(name: string): string {
 const COMMENT_RANK = /calvino|macarthur|matthew henry|keil|delitzsch|robertson|barclay|guzik|macdonald|walton|keener|wiersbe|jamieson|scofield|spurgeon|trenchard|metzger/i
 
 function trimEntry(text: string, max = ENTRY_MAX_CHARS): string {
-  const plain = stripTags(text).replace(/\s+/g, ' ').trim()
+  // tuberia unica: textoLimpio garantiza entidades decodificadas y 0 mojibake
+  const plain = textoLimpio(text)
   if (plain.length <= max) return plain
-  return `${corteNatural(plain, max)}…`
+  return `${corteNatural(plain, max)}.`
 }
 
 /** Corte por FRASE COMPLETA dentro del maximo: nunca a mitad de oración.
@@ -150,9 +151,127 @@ function trimEntry(text: string, max = ENTRY_MAX_CHARS): string {
 function corteNatural(plain: string, max: number): string {
   const cut = plain.slice(0, max)
   const frase = cut.match(/^[\s\S]*[.!?;…»](?=\s|$)/)
-  if (frase && frase[0].trim().length >= max * 0.4) return frase[0].trim()
+  if (frase && frase[0].trim().length >= max * 0.25) return frase[0].trim()
   const lastSpace = cut.lastIndexOf(' ')
   return cut.slice(0, lastSpace > max * 0.6 ? lastSpace : max)
+}
+
+/** Recorte que CENTRA la frase del tema: ancla en la clave y recorta por
+ *  fronteras de oración (los snippets de busqueda empiezan a mitad de palabra). */
+function recorteFrase(texto: string, claves: string[], max = 320): string {
+  const plain = textoLimpio(texto).replace(/^[.·…\s]+/, '')
+  const limpio = normalizaClave(plain)
+  let centro = -1
+  for (const w of claves) {
+    const i = limpio.search(new RegExp(`\\b${w}\\b`))
+    if (i >= 0 && (centro < 0 || i < centro)) centro = i
+  }
+  let inicio = 0
+  if (centro > 0) {
+    const previo = plain.lastIndexOf('. ', Math.min(centro, plain.length - 1))
+    if (previo > 0 && centro - previo < 220) inicio = previo + 2
+  }
+  if (inicio === 0) {
+    const early = plain.slice(0, Math.floor(max * 0.6)).lastIndexOf('. ')
+    if (early > 0 && (centro < 0 || centro > early)) inicio = early + 2
+    else if (/^[^A-ZÁÉÍÓÚÑ¿¡"«(0-9]/.test(plain)) {
+      const esp = plain.indexOf(' ')
+      if (esp > 0 && esp < 20) inicio = esp + 1
+    }
+  }
+  return trimEntry(plain.slice(inicio, inicio + max + 80), max)
+}
+
+/** Clave de comparación: sin acentos y en minúsculas (1:1 en longitud). */
+function normalizaClave(v: string): string {
+  return v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+}
+
+/** Título de locus limpio: sin guiones/puntos basura ni letra suelta pegada al número ("o1." -> "1."). */
+function tituloLocus(book: string): string {
+  const t = book.replace(/\s+/g, ' ').trim()
+  return t.replace(/^[\s.·—–-]+/, '').replace(/^[a-z](?=\s*\d)/i, '')
+}
+
+/** Puntúa un capítulo de GenBook para el consenso: título del capítulo al tema (100) + máxima mención de UNA clave en el cuerpo (máx 6). */
+function puntuaLocus(titulo: string, cuerpo: string, claves: string[]): number {
+  const setTitulo = new Set(
+    normalizaClave(titulo)
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length > 3)
+  )
+  const enTitulo = claves.some((w) => setTitulo.has(w)) ? 100 : 0
+  const limpio = normalizaClave(cuerpo)
+  const menciones = claves.reduce(
+    (n, w) => Math.max(n, (limpio.match(new RegExp(`\\b${w}\\b`, 'g')) ?? []).length),
+    0
+  )
+  return enTitulo + Math.min(menciones, 30)
+}
+
+/** Vocal-flexible para matchear acentos: creacion -> c[r]? no, clase por vocal. */
+const FLEX: Record<string, string> = { a: '[aá]', e: '[eé]', i: '[ií]', o: '[oó]', u: '[uúü]', n: '[nñ]' }
+const flexiona = (v: string): string =>
+  normalizaClave(v).replace(/[aeioun]/g, (c) => FLEX[c] ?? c)
+
+/** Palabras demasiado comunes para acreditar un locus doctrinal por cuerpo. */
+const CLAVES_GENERICAS = new Set([
+  'cosas', 'manera', 'palabra', 'palabras', 'todas', 'todos', 'segun', 'tambien', 'entonces', 'hombre', 'casa', 'dias', 'pueblo'
+])
+
+/** Palabras presentes en todo capítulo de teología: solo valen si están en el TÍTULO del locus. */
+const CLAVES_UNIVERSALES = new Set(['dios', 'cristo', 'jesus', 'senor', 'espiritu', 'teologia', 'escritura'])
+
+/** Puente verso→locus: el verbo/adjetivo del verso al sustantivo del capítulo doctrinal. */
+const PUENTE_LOCI: Record<string, string> = {
+  creo: 'creacion',
+  crio: 'creacion',
+  creado: 'creacion',
+  creador: 'creacion',
+  creada: 'creacion',
+  amado: 'amor',
+  amados: 'amor',
+  amadas: 'amor',
+  amante: 'amor',
+  salvador: 'salvacion',
+  salvo: 'salvacion',
+  salvos: 'salvacion',
+  juzgado: 'juicio',
+  juzga: 'juicio',
+  juez: 'juicio',
+  murio: 'muerte',
+  muerto: 'muerte',
+  muertos: 'muerte',
+  resucito: 'resurreccion',
+  justificado: 'justificacion',
+  justifica: 'justificacion',
+  santo: 'santidad',
+  santos: 'santidad',
+  pecados: 'pecado',
+  pecadores: 'pecado'
+}
+
+/** Recorta del cuerpo la cabecera que repite el título del capítulo (tolera acentos, números y puntuación). */
+function cuerpoDesdeTitulo(plain: string, titulo: string): string {
+  const palabras = normalizaClave(titulo)
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length > 0)
+  if (!palabras.length) return plain
+  const partes = palabras.map((w) => (/^\d+$/.test(w) ? '\\d{0,3}' : flexiona(w)))
+  const prefijo = partes[0] === '\\d{0,3}' ? '(?:\\d{0,3}[^a-zA-Z0-9]{1,6})?' : ''
+  const cola = partes[0] === '\\d{0,3}' ? partes.slice(1) : partes
+  if (!cola.length) return plain
+  const nuc = prefijo + cola.join('[^a-zA-Z0-9]{1,6}')
+  const patron = new RegExp(`^(?:${nuc})[\\s.:·—–-]{0,4}(?:\\d{1,3}[\\s.:·—–-]{0,4})?`, 'i')
+  let cuerpo = plain
+  for (let i = 0; i < 3; i++) {
+    const m = cuerpo.match(patron)
+    if (!m || !m[0].length) break
+    const siguiente = cuerpo.slice(m[0].length)
+    if (!siguiente.length) break
+    cuerpo = siguiente
+  }
+  return cuerpo
 }
 
 /** ¿El módulo está en inglés? Los clásicos EN llevan "(EN)" o lang 'en'. */
@@ -197,6 +316,25 @@ function topicVariants(theme: string): string[] {
   return [...new Set(variants)]
 }
 
+/** Resuelve un nombre de libro del texto (Génesis/Gn/Genesis) al canon. */
+function resolverLibro(nombre: string): (typeof CANONICAL_BOOKS)[number] | null {
+  const normaliza = (v: string): string =>
+    v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  const q = normaliza(nombre).replace(/\./g, '').trim()
+  if (q.length < 3) return null
+  return (
+    CANONICAL_BOOKS.find((b) => normaliza(bookName(b, 'es')) === q) ??
+    CANONICAL_BOOKS.find((b) => normaliza(b.name) === q) ??
+    CANONICAL_BOOKS.find((b) => normaliza(bookName(b, 'es')).startsWith(q)) ??
+    CANONICAL_BOOKS.find((b) => normaliza(b.name).startsWith(q)) ??
+    CANONICAL_BOOKS.find((b) => {
+      const alt = /^\d/.test(q) ? q : q
+      return normaliza(b.code) === alt
+    }) ??
+    null
+  )
+}
+
 /** Palabras distintivas del texto del versiculo para minar diccionarios generales. */
 export function verseThemeWords(html: string): string[] {
   const stop = new Set([
@@ -205,12 +343,15 @@ export function verseThemeWords(html: string): string[] {
     'todos', 'toda', 'todo', 'otra', 'otro', 'esta', 'este', 'esas', 'esos',
     'pero', 'como', 'cual', 'cuales', 'para', 'sino', 'tiene', 'tienen', 'dijo'
   ])
-  return [
-    ...new Set(
-      [...new Set(stripTags(html).toLowerCase().split(/[^\wáéíóúñü]+/))]
-        .filter((w) => /^[a-záéíóúñü]{4,}$/.test(w) && !stop.has(w))
-    )
-  ]
+    return [
+      ...new Set(
+        [...new Set(stripTags(html).toLowerCase().split(/[^\wáéíóúñü]+/))]
+          .filter((w) => /^[a-záéíóúñü]{4,}$/.test(w) && !stop.has(w))
+          // descarta códigos morfológicos/Strong que se cuelan como texto
+          // (Nccdmnh, H3068...) y palabras sin vocal real
+          .filter((w) => /[aeiouáéíóúü]/.test(w) && !/^[a-z]*\d+$/.test(w))
+      )
+    ]
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .sort((a, b) => b.length - a.length)
     .slice(0, 6)
@@ -252,7 +393,7 @@ export type MineGroup =
 /** Reporta en vivo el progreso de la mina: grupo tocado y fuentes ya completadas. */
 export type MineProgressReporter = (group: MineGroup, done: number, total: number) => void
 
-/** Ensambla el dosier con presupuesto global. `at` fuerza la referencia (Guía del Pasaje). */
+/** Ensambla el dosier con presupuesto global. `at` fuerza la referencia (Gu�a del Pasaje). */
 export async function buildDossier(
   hook: AgentHook,
   mode: AgentMode,
@@ -260,7 +401,7 @@ export async function buildDossier(
   at?: { book: string; chapter: number; verse?: number },
   onProgress?: MineProgressReporter
 ): Promise<Dossier> {
-  const parsed = at ?? parseReference(query)
+  let parsed = at ?? parseReference(query)
   const sections: DossierSection[] = []
   const citations: AgentCitation[] = []
   let budget = DOSSIER_BUDGET
@@ -282,9 +423,56 @@ export async function buildDossier(
     citations.push({ module, entry, kind })
   }
 
-  // ---- 1) Texto base
+  // ---- 0) Consulta de TEMA sin pasaje: localizar el pasaje ANCLA en las
+  // concordancias tematicas reales (Nave / Donde Hallarlo). Con el ancla,
+  // TODA la mina posterior (comentarios, Strong, morfologia) trabaja sobre
+  // un texto concreto en vez de quedarse en 9 citas genericas.
   const bible = pickBibleModule(hook)
   let verseHtml = ''
+  if (!parsed && bible) {
+    const temasConsulta = themeWords(query).split(/\s+/).filter(Boolean).slice(0, 2)
+    const modsTema = hook.modules
+      .filter((m) => m.category === 'Dictionary' && /donde hallarlo|nave|tematico|thompson/i.test(m.name))
+      .sort((a, b) => Number(/donde hallarlo/i.test(b.name)) - Number(/donde hallarlo/i.test(a.name)))
+      .slice(0, 2)
+    const refs: Array<{ book: string; chapter: number; verse: number }> = []
+    let textoNave = ''
+    busqueda: for (const mod of modsTema) {
+      for (const tema of temasConsulta.flatMap(topicVariants)) {
+        const entry = await safe(hook.lookup(mod.name, tema), null)
+        if (!entry) continue
+        textoNave = textoLimpio(entry)
+        if (textoNave.length < 80) continue
+        for (const m of textoNave.matchAll(/([1-3]?\s?[A-ZÁÉÍÓÚÑ][\wá-úü.]{1,20})\s+(\d{1,3})[.:](\d{1,3})/g)) {
+          const libro = resolverLibro(m[1])
+          if (!libro) continue
+          const num = Number(m[2])
+          if (num < 1 || num > 150) continue
+          refs.push({ book: libro.code, chapter: num, verse: Number(m[3]) })
+          if (refs.length >= 4) break busqueda
+        }
+        if (refs.length) break busqueda
+      }
+    }
+    if (refs.length) {
+      parsed = { book: refs[0].book, chapter: refs[0].chapter, verse: refs[0].verse }
+      const lineasAncla: string[] = []
+      for (const ref of refs.slice(0, 3)) {
+        const verses = await safe(hook.chapter(bible.name, ref.book, ref.chapter), [] as { verse: number; text: string }[])
+        const v = verses.find((x) => x.verse === ref.verse)
+        if (!v) continue
+        const label = bookName(CANONICAL_BOOKS.find((b) => b.code === ref.book) ?? CANONICAL_BOOKS[0], hook.locale)
+        lineasAncla.push(`**${label} ${ref.chapter}:${ref.verse}** ${trimEntry(versePlano(v.text), 300)}`)
+        if (!verseHtml) verseHtml = v.text
+      }
+      if (lineasAncla.length) {
+        addSection('texto', textoNave.slice(0, 60), lineasAncla, 40)
+        cite('texto', bible.name, `${temasConsulta.join(' ')} → ${parsed.book} ${parsed.chapter}:${parsed.verse ?? ''}`)
+      }
+    }
+  }
+
+  // ---- 1) Texto base
   if (parsed && bible) {
     const showFullChapter = mode !== 'verse'
     const verses = await safe(
@@ -338,8 +526,12 @@ export async function buildDossier(
           (m) => m.name === c.module && m.category === 'Commentary' && !moduloEn(m)
         )
       )
-      .sort((a, b) => Number(COMMENT_RANK.test(b.module)) - Number(COMMENT_RANK.test(a.module)))
-      .slice(0, SECTION_MAX_ENTRIES)
+      .sort((a, b) => {
+        const rango = Number(COMMENT_RANK.test(b.module)) - Number(COMMENT_RANK.test(a.module))
+        if (rango !== 0) return rango
+        return b.hits - a.hits
+      })
+      .slice(0, 6)
     for (const item of commentaryByCoverage) {
       const comment = await safe(
         hook.verse(item.module, parsed.book, parsed.chapter, parsed.verse ?? 1),
@@ -373,7 +565,23 @@ export async function buildDossier(
 
   const strongsJob = async (): Promise<Job> => {
     const job: Job = { kind: 'strongs', title: 'Palabras originales', entries: [], cites: [] }
+    // Preferencia: Diccionario Strong EN ESPANOL de la biblioteca — la
+    // definicion del SWORD viene en ingles y rompe la voz del documento.
+    const modEs = hook.modules.find(
+      (m) =>
+        (m.category === 'Dictionary' || m.category === 'Lexicon') &&
+        /strong/i.test(m.name) &&
+        /espa|espanol/i.test(m.name)
+    )
     for (const key of [...new Set(strongKeys)]) {
+      if (modEs) {
+        const es = await safe(hook.lookup(modEs.name, key), null)
+        if (es) {
+          job.entries.push(`**${key}** ${trimEntry(es, 420)}`)
+          job.cites.push({ kind: 'strongs', module: key, entry: key })
+          continue
+        }
+      }
       const entry = await safe(hook.strongs(key), null)
       if (!entry) continue
       job.entries.push(`**${entry.key}** (${entry.language}) ${trimEntry(entry.definition, 420)}`)
@@ -436,7 +644,9 @@ export async function buildDossier(
     ? bookName(CANONICAL_BOOKS.find((b) => b.code === parsed.book) ?? CANONICAL_BOOKS[0], 'es').toLowerCase()
     : ''
   const themeForCtx =
-    parsed && rawTheme && esBookName.includes(rawTheme.toLowerCase()) ? '' : rawTheme
+    parsed && rawTheme && normalizaClave(esBookName).includes(normalizaClave(rawTheme))
+      ? ''
+      : rawTheme
 
   const themeJob = async (): Promise<Job> => {
     const job: Job = { kind: 'tema', title: `Temas (${rawTheme || '—'})`, entries: [], cites: [] }
@@ -636,38 +846,117 @@ export async function buildDossier(
 
   // Teologia sistemática GENERA #1 — Consenso doctrinal: fragmentos por autor.
 
-  // Consenso doctrinal (Hodge/Grudem/MacArthur/Chafer/Bavinck): %LIKE% del
-  // tema en libros .refi del agente siste maticas; hasta 4 autores distintos.
+  // Consenso doctrinal (Hodge/Grudem/MacArthur/Chafer/Bavinck): localiza el
+  // locus (capitulo) cuyo TITULO trata el tema —o cuyo cuerpo lo desarrolla
+  // con >=2 menciones—, lee el texto COMPLETO con lookup (nunca el snippet de
+  // busqueda, que empieza a mitad de palabra) y ancla un recorte por frase
+  // completa por autor; hasta 4 autores distintos.
   const consensoJob = async (): Promise<Job> => {
     const job: Job = { kind: 'consenso', title: 'Consenso doctrinal', entries: [], cites: [] }
-    const topicsFor = (themeForCtx ? [themeForCtx] : []).concat(verseThemes).slice(0, 2)
+    const base = (themeForCtx ? [themeForCtx] : []).concat(verseThemes)
+    const puenteDe = (v: string): string[] => {
+      const out: string[] = []
+      for (const w of normalizaClave(v).split(/[^a-z0-9]+/)) {
+        const p = PUENTE_LOCI[w]
+        if (p) out.push(p)
+      }
+      return out
+    }
+    const topicsFor = [
+      ...new Set([...base.flatMap(puenteDe), ...base])
+    ].slice(0, 8)
     if (!topicsFor.length) return job
     const mods = hook.modules
       .filter((m) => (m.category === 'GenBook') && SPECIAL_RE.consenso?.test(m.name))
       .slice(0, 6)
     const seenAuthor = new Set<string>()
-    const skip = /^(contenido|portada|indice|datos)/i
+    const esFrontMateria = (book: string): boolean => {
+      const n = normalizaClave(book)
+      return (
+        /^(contenido|portada|datos)/i.test(n) ||
+        /(prologo|prefacio|introduccion|apendice|glosario|abreviatura|cronologia|indice de temas)/i.test(n)
+      )
+    }
     for (const mod of mods) {
       if (seenAuthor.size >= 4) break
-      for (const topicWord of topicsFor) {
-        const found = await safe(hook.search(topicWord, [mod.name], 2), [])
-        const hit = found.find((r) => !skip.test(r.book))
-        if (!hit) continue
-        const plain = stripTags(hit.text)
-        if (plain.length < 60) continue
-        const author = shortName(moduleLabel(mod))
-        if (seenAuthor.has(author)) continue
-        seenAuthor.add(author)
-        const titulo = hit.book.replace(/\s+/g, ' ').trim()
-        const limpio = plain.replace(/^…\s*/, '')
-        const cuerpo =
-          titulo.length > 8 && limpio.startsWith(titulo)
-            ? limpio.slice(titulo.length).replace(/^[\s.:—–-]+/, '')
-            : limpio
-        job.entries.push(`[${author} · ${hit.book}] ${trimEntry(cuerpo, 300)}`)
-        job.cites.push({ kind: 'consenso', module: mod.name, entry: hit.book })
-        break
+      const author = shortName(moduleLabel(mod))
+      if (seenAuthor.has(author)) continue
+      // niveles: 3 = titulo del locus al tema (texto completo), 2 = capitulo
+      // corto con desarrollo denso de la clave, 1 = fragmento del snippet
+      // anclado a la frase de la clave (fallback para tomos gigantes).
+      let mejor: { titulo: string; cuerpo: string; nivel: number; entry: string } | null = null
+      let consultas = 0
+      busqueda: for (const topicWord of topicsFor) {
+        if (mejor && mejor.nivel >= 3) break
+        if (consultas >= 10) break
+        const claves = normalizaClave(topicWord)
+          .split(/[^a-z0-9]+/)
+          .filter((w) => w.length > 3 && !CLAVES_GENERICAS.has(w))
+        if (!claves.length) continue
+        const found = (await safe(hook.search(topicWord, [mod.name], 12), [])).filter(
+          (r) => !esFrontMateria(r.book)
+        )
+        const tituloTrata = (book: string): boolean => {
+          const set = new Set(
+            normalizaClave(tituloLocus(book))
+              .split(/[^a-z0-9]+/)
+              .filter((w) => w.length > 3)
+          )
+          return claves.some((w) => set.has(w))
+        }
+        const ranked = [...found]
+          .sort((a, b) => Number(tituloTrata(b.book)) - Number(tituloTrata(a.book)))
+          .slice(0, 4)
+        for (const hit of ranked) {
+          if (mejor && mejor.nivel >= 3) break busqueda
+          if (consultas >= 10) break busqueda
+          consultas += 1
+          const titulo = tituloLocus(hit.book)
+          const enTitulo = tituloTrata(hit.book)
+          const crudo = await safe(hook.lookup(mod.name, hit.book), null)
+          if (!crudo) continue
+          const plain = textoLimpio(crudo)
+          if (plain.length < 160) continue
+          const menciones = puntuaLocus(titulo, plain, claves)
+          const soloUniversales = claves.every((w) => CLAVES_UNIVERSALES.has(w))
+          const cuerpoOk = !soloUniversales && menciones >= 6
+          if (enTitulo) {
+            mejor = {
+              titulo,
+              cuerpo: cuerpoDesdeTitulo(plain, titulo),
+              nivel: 3,
+              entry: hit.book
+            }
+            break busqueda
+          }
+          if (cuerpoOk && plain.length <= 12000 && (!mejor || mejor.nivel < 2)) {
+            mejor = {
+              titulo,
+              cuerpo: cuerpoDesdeTitulo(plain, titulo),
+              nivel: 2,
+              entry: hit.book
+            }
+            continue
+          }
+          if (!mejor || mejor.nivel < 1) {
+            const fragmento = cuerpoDesdeTitulo(recorteFrase(hit.text, claves), titulo)
+            if (fragmento.length >= 100) {
+              mejor = { titulo, cuerpo: fragmento, nivel: 1, entry: hit.book }
+            }
+          }
+        }
       }
+      if (!mejor) continue
+      seenAuthor.add(author)
+      // los [[...]] son marcadores de nota de e-Sword: jamas deben llegar al render
+      const cuerpo = trimEntry(mejor.cuerpo, 340)
+        .replace(/\[\[[^\]]*\]\]/g, ' ')
+        .replace(/\[\[[^\]]*$/, ' ')
+        .replace(/\]\]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+      job.entries.push(`[${author} · ${mejor.titulo}] ${cuerpo}`)
+      job.cites.push({ kind: 'consenso', module: mod.name, entry: mejor.entry })
     }
     return job
   }
@@ -967,13 +1256,14 @@ export async function buildDossier(
     addSection(gap.kind, gap.title, entries)
   }
 
-  return {
+  const dossier: Dossier = {
     query,
     section: parsed ? refEntry(parsed.book, parsed.chapter, parsed.verse) : null,
     sections,
     citations,
     chars: DOSSIER_BUDGET - budget
   }
+  return dossier
 }
 
 function refEntry(book: string, chapter: number, verse?: number): string {

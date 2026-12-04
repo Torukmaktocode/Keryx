@@ -71,13 +71,20 @@ for (const [nombre, code] of [
   ['ntilde', 241], ['agrave', 224], ['egrave', 232], ['igrave', 236], ['ograve', 242],
   ['ugrave', 249], ['acirc', 226], ['ecirc', 234], ['icirc', 238], ['ocirc', 244],
   ['ucirc', 251], ['atilde', 227], ['otilde', 245], ['auml', 228], ['euml', 235],
-  ['iuml', 239], ['ouml', 246], ['uuml', 252], ['szlig', 223]
+  ['iuml', 239], ['ouml', 246], ['uuml', 252], ['szlig', 223], ['ccedil', 231],
+  ['aring', 229], ['aelig', 230], ['oslash', 248], ['eth', 240], ['thorn', 254],
+  ['yuml', 255], ['oelig', 339], ['scaron', 353], ['zcaron', 382]
 ] as Array<[string, number]>) {
   const letra = String.fromCharCode(code)
-  const mayus = String.fromCharCode(code - 32)
+  const mayus = String.fromCharCode(code <= 255 ? code - 32 : code)
   const nombreMayus = nombre.replace(/^\w/, (inicial: string) => inicial.toUpperCase())
   ENTIDADES[nombre] = letra
-  ENTIDADES[nombreMayus] = mayus
+  if (code <= 255) ENTIDADES[nombreMayus] = mayus
+}
+for (const [nombre, letra] of [
+  ['oelig', '\u0152'], ['scaron', '\u0160'], ['zcaron', '\u017d']
+] as Array<[string, string]>) {
+  ENTIDADES[nombre.replace(/^\w/, (inicial: string) => inicial.toUpperCase())] = letra
 }
 
 for (const [nombre, letra] of [

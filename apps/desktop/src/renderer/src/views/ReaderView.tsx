@@ -4,11 +4,12 @@ import {
   bookName,
   booksByTestament,
   CANONICAL_BOOKS,
+  type SwordModule,
   type Verse
 } from '@keryx/core'
 import { api } from '../lib/api'
 import { languageLabel, languageRank } from '../lib/languages'
-import { moduleShortLabel } from '../lib/modules'
+import { conPrioridadIdioma, idiomaModulo, moduleShortLabel } from '../lib/modules'
 import { useAppStore } from '../store/appStore'
 import { Icon } from '../components/Icon'
 import { TextoTraducido } from '../components/TextoTraducido'
@@ -67,6 +68,29 @@ export const expertPlan = (count: number, baseName: string, testament: 'OT' | 'N
   return pool.slice(0, Math.max(count - 1, 0))
 }
 
+/** La ÚLTIMA columna de 6 es SIEMPRE griego o hebreo (interlineal NT / BHS-LXX OT):
+ *  dato que no depende del idioma de plataforma. */
+const moduloOriginalDe = (
+  bibleModules: SwordModule[],
+  used: Set<string>,
+  selectedModule: string,
+  testament: 'OT' | 'NT'
+): SwordModule | undefined => {
+  const slots = testament === 'OT' ? ORIGINAL_OT : ORIGINAL_NT
+  return (
+    bibleModules.find(
+      (m) =>
+        m.profile === 'original' &&
+        slots.some((alternatives) => alternatives.some((re) => re.test(m.name))) &&
+        !used.has(m.name) &&
+        m.name !== selectedModule
+    ) ??
+    bibleModules.find(
+      (m) => m.profile === 'original' && !used.has(m.name) && m.name !== selectedModule
+    )
+  )
+}
+
 const PROFILE_KEYS: Record<string, TranslationKey> = {
   formal: 'reader.profile.formal',
   dinamica: 'reader.profile.dinamica',
@@ -119,17 +143,18 @@ export function ReaderView() {
     [allBibles]
   )
   const bibleModules = useMemo(
-    () =>
-      (langFilter
-        ? allBibles.filter((m) => (m.lang || '').toLowerCase().startsWith(langFilter))
-        : allBibles
-      )
-        .slice()
-        .sort(
-          (a, b) => languageRank(a.lang) - languageRank(b.lang) || a.name.localeCompare(b.name)
+      () =>
+        conPrioridadIdioma(
+          (langFilter
+            ? allBibles.filter((m) => (m.lang || '').toLowerCase().startsWith(langFilter))
+            : allBibles
+          ).slice().sort(
+            (a, b) => languageRank(a.lang) - languageRank(b.lang) || a.name.localeCompare(b.name)
+          ),
+          locale
         ),
-    [allBibles, langFilter]
-  )
+      [allBibles, langFilter, locale]
+    )
   const currentBook = CANONICAL_BOOKS.find((b) => b.code === book) ?? CANONICAL_BOOKS[0]
   const etiquetasBiblias = useEtiquetasModulos(bibleModules)
   const etiquetaBiblia = (m: { name: string; lang: string }): string => {
@@ -153,6 +178,19 @@ export function ReaderView() {
       }
     }
   }, [testament, currentBook, setNav])
+
+  /* idioma de plataforma: al cambiar, la lectura salta a una Biblia EN ESE
+   * idioma (nativa, sin traducción). Solo reacciona al cambio de idioma:
+   * la elección manual del usuario en otro idioma se respeta. */
+  const localeAnterior = useRef<string | null>(null)
+  useEffect(() => {
+    if (localeAnterior.current === locale) return
+    localeAnterior.current = locale
+    const actual = modulesByName.get(selectedModule)
+    if (actual && idiomaModulo(actual) === locale) return
+    const nueva = bibleModules.find((m) => idiomaModulo(m) === locale)
+    if (nueva && nueva.name !== selectedModule) setSelectedModule(nueva.name)
+  })
 
   const selectVerse = (num: number): void => {
     setSelectedVerse(num)
@@ -202,35 +240,93 @@ export function ReaderView() {
       .finally(() => setLoading(false))
   }, [selectedModule, book, chapter])
 
+  /* candidatos del idioma de plataforma: las columnas comparadas se llenan
+   * con biblias NATIVAS del idioma elegido; el resto del pool queda como
+   * reserva cuando el idioma no alcanza para llenar todas las columnas */
+  const delIdioma = useMemo(
+    () => bibleModules.filter((m) => idiomaModulo(m) === locale && m.profile !== 'original'),
+    [bibleModules, locale]
+  )
   const nextDifferentModule = (used: string[]): string =>
-    bibleModules.find((m) => m.name !== selectedModule && !used.includes(m.name))?.name ??
-    bibleModules.find((m) => m.name !== selectedModule)?.name ??
-    selectedModule
+      delIdioma.find((m) => m.name !== selectedModule && !used.includes(m.name))?.name ??
+      /* agotado el idioma: el interlineal/original (dato, no depende del idioma)
+       * antes que una biblia en otra lengua */
+      bibleModules.find((m) => m.profile === 'original' && !used.includes(m.name) && m.name !== selectedModule)?.name ??
+      bibleModules.find((m) => m.name !== selectedModule && !used.includes(m.name) && m.profile !== 'original')?.name ??
+      bibleModules.find((m) => m.name !== selectedModule && !used.includes(m.name))?.name ??
+      selectedModule
 
-  useEffect(() => {
-    if (!compare) return
-    setColModules((prev) => {
-      const filled = prev.length ? prev.filter(Boolean) : [selectedModule]
-      const used = new Set(filled)
-      const expert = expertPlan(compareCount, selectedModule, currentBook.testament)
-      for (let i = filled.length; i < compareCount; i++) {
-        let pick = ''
-        for (const alt of expert[i - 1] ?? []) {
-          const found = bibleModules.find(
-            (m) => alt.some((re) => re.test(m.name)) && !used.has(m.name) && m.name !== selectedModule
-          )
-          if (found) {
-            pick = found.name
-            break
+    useEffect(() => {
+      if (!compare) return
+      setColModules((prev) => {
+        const filled = prev.length ? prev.filter(Boolean) : [selectedModule]
+        const used = new Set(filled)
+        const expert = expertPlan(compareCount, selectedModule, currentBook.testament)
+        for (let i = filled.length; i < compareCount; i++) {
+          let pick = ''
+          /* la sexta columna es SIEMPRE griego o hebreo (interlineal NT /
+           * BHS-LXX OT), indiferente del idioma de plataforma */
+          if (compareCount === 6 && i === compareCount - 1) {
+            const original = moduloOriginalDe(bibleModules, used, selectedModule, currentBook.testament)
+            if (original) {
+              used.add(original.name)
+              filled.push(original.name)
+              continue
+            }
           }
+          /* el plan experto aplica DENTRO del idioma de plataforma: si el
+           * regex no matchea nada nativo, cae a nextDifferentModule (que
+           * prefiere del idioma y solo de ahí baja al pool completo) — sin
+           * esto la columna 2 volvía a Reina Valera (ES) en plataforma PT */
+          for (const alt of expert[i - 1] ?? []) {
+            const found = delIdioma.find(
+              (m) => alt.some((re) => re.test(m.name)) && !used.has(m.name) && m.name !== selectedModule
+            )
+            if (found) {
+              pick = found.name
+              break
+            }
+          }
+          if (!pick) pick = nextDifferentModule([...used])
+          used.add(pick)
+          filled.push(pick)
         }
-        if (!pick) pick = nextDifferentModule([...used])
-        used.add(pick)
-        filled.push(pick)
+        return filled.slice(0, compareCount)
+      })
+    }, [compare, compareCount, selectedModule, bibleModules, delIdioma, currentBook.testament])
+
+  /* idioma de plataforma cambiado con la comparativa abierta: TODAS las
+   * columnas pasan a biblias del nuevo idioma (la última puede seguir siendo
+   * el interlineal/original, que es dato y no depende del idioma) */
+  const localeCompareAnterior = useRef(locale)
+  useEffect(() => {
+    if (localeCompareAnterior.current === locale) return
+    localeCompareAnterior.current = locale
+    if (!compare || !delIdioma.length) return
+    const nativas = delIdioma
+      .filter((m) => m.name !== selectedModule)
+      .slice(0, compareCount - 1)
+      .map((m) => m.name)
+    const base = delIdioma[0].name
+    const columnas = [base, ...nativas]
+    if (columnas.length < compareCount) {
+      for (const m of bibleModules) {
+        if (columnas.length >= compareCount) break
+        if (!columnas.includes(m.name) && m.name !== base) columnas.push(m.name)
       }
-      return filled.slice(0, compareCount)
-    })
-  }, [compare, compareCount, selectedModule, bibleModules, currentBook.testament])
+    }
+    /* la sexta columna SIEMPRE griego/hebreo, indiferente del idioma */
+    if (compareCount === 6) {
+      const original = moduloOriginalDe(
+        bibleModules,
+        new Set(columnas.slice(0, compareCount - 1)),
+        base,
+        currentBook.testament
+      )
+      if (original) columnas[compareCount - 1] = original.name
+    }
+    setColModules(columnas.slice(0, compareCount))
+  })
 
   useEffect(() => {
     if (!compare || !colModules.length) return
@@ -369,9 +465,13 @@ export function ReaderView() {
         items.push({ texto: verse.text, lang, ref: { code: currentBook.code, cap: verse.chapter, ver: verse.verse } })
     }
     if (!items.length) return
-    void traducirLoteMulti(items, translateLocale).then(() =>
-      precalentarOtrosIdiomas(items, translateLocale)
-    )
+    void traducirLoteMulti(items, translateLocale).then(() => {
+      /* Precalentado de 6 idiomas solo con motor local: en nube quema la
+       * cuota de gtx y provoca el 429 que deja columnas sin traducir. */
+      if ((useAppStore.getState().settings.translateMotor ?? 'neural') !== 'nube') {
+        precalentarOtrosIdiomas(items, translateLocale)
+      }
+    })
   }, [translateLocale, verses, colVerses, compare, compareCount, colModules, selectedModule, modulesByName, currentBook.code])
 
   // Prefetch del capitulo siguiente en segundo plano: al pasar de pagina el
@@ -414,7 +514,7 @@ export function ReaderView() {
         onChange={(e) => setColModule(index, e.target.value)}
       >
         {bibleModules.map((m) => (
-          <option key={m.name} value={m.name}>
+          <option key={`${m.name}-${m.category}`} value={m.name}>
             {etiquetaBiblia(m)}
           </option>
         ))}
@@ -533,7 +633,7 @@ export function ReaderView() {
                         lang={langPara(moduleName)}
                       />
                     ) : (
-                      <span className="vs-missing">—</span>
+                      <span className="vs-missing">�</span>
                     )}
                   </span>
                 </div>
@@ -583,7 +683,7 @@ export function ReaderView() {
             onChange={(e) => setSelectedModule(e.target.value)}
           >
             {bibleModules.map((m) => (
-              <option key={m.name} value={m.name}>
+              <option key={`${m.name}-${m.category}`} value={m.name}>
                 {etiquetaBiblia(m)}
               </option>
             ))}
@@ -593,7 +693,11 @@ export function ReaderView() {
           className={`btn small ${compare ? 'primary' : 'ghost'}`}
           onClick={() => {
             if (!compare && !colModules.length) setColModules([selectedModule])
-            setCompare((value) => !value)
+            setCompare((value) => {
+              // re-entrar al comparar nunca en 1: habria panel Base roto
+              if (!value && compareCount === 1) setCompareCount(2)
+              return !value
+            })
           }}
           title={t('reader.compareHint')}
         >
@@ -605,7 +709,12 @@ export function ReaderView() {
               <button
                 key={n}
                 className={`seg-btn ${compareCount === n ? 'active' : ''}`}
-                onClick={() => setCompareCount(n)}
+                onClick={() => {
+                // 1 = salir del modo comparar: la vista normal de lectura
+                // ES la vista de una sola Biblia (con su selector en header).
+                if (n === 1) setCompare(false)
+                else setCompareCount(n)
+              }}
               >
                 {n}
               </button>

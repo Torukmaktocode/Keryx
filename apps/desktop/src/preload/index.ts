@@ -51,7 +51,8 @@ const api: KeryxApi = {
   },
   lexis: {
     search: (req) => invoke(IPC.lexisSearch, req),
-    collocations: (req) => invoke(IPC.lexisCollocations, req)
+    collocations: (req) => invoke(IPC.lexisCollocations, req),
+    tokens: (req) => invoke(IPC.lexisTokens, req)
   },
   documents: {
     list: () => invoke(IPC.documentsList),
@@ -75,7 +76,8 @@ const api: KeryxApi = {
     verso: (req) => invoke(IPC.versoBatch, req),
     lenguas: () => invoke(IPC.translateLenguas),
     glosario: (req) => invoke(IPC.translateGlosario, req),
-    modelos: () => invoke(IPC.modelosEstado)
+    modelos: () => invoke(IPC.modelosEstado),
+    idiomasGtx: () => invoke(IPC.idiomasGtx)
   },
   ai: {
     chat: (req) => invoke(IPC.aiChat, req),

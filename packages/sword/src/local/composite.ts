@@ -3,6 +3,8 @@ import type {
   LexisCollocationsInput,
   LexisSearchInput,
   LexisSearchResult,
+  LexisTokensInput,
+  LexisVersoTokens,
   ModuleCoverage,
   Repository,
   SearchOptions,
@@ -217,6 +219,13 @@ export class CompositeSwordProvider implements SwordProvider {
   async lexisCollocations(input: LexisCollocationsInput): Promise<Array<{ gloss: string; count: number }>> {
     for (const provider of this.providers) {
       if (provider.lexisCollocations) return await provider.lexisCollocations(input)
+    }
+    return []
+  }
+
+  async lexisTokens(input: LexisTokensInput): Promise<LexisVersoTokens[]> {
+    for (const provider of this.providers) {
+      if (provider.lexisTokens) return await provider.lexisTokens(input)
     }
     return []
   }

@@ -1,7 +1,8 @@
-﻿import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useI18n } from '@keryx/i18n'
 import { bookName, CANONICAL_BOOKS, type SearchResult } from '@keryx/core'
 import { api } from '../lib/api'
+import { conPrioridadIdioma } from '../lib/modules'
 import { languageLabel } from '../lib/languages'
 import { useEtiquetasModulos } from '../lib/titulos'
 import { useAppStore } from '../store/appStore'
@@ -21,8 +22,8 @@ export function SearchView() {
   const notify = useAppStore((s) => s.notify)
 
   const bibles = useMemo(
-    () => modules.filter((m) => m.category === 'Bible'),
-    [modules]
+    () => conPrioridadIdioma(modules.filter((m) => m.category === 'Bible'), locale),
+    [modules, locale]
   )
   const etiquetasBiblias = useEtiquetasModulos(bibles)
   const etiquetaBusqueda = (m: { name: string; lang: string }): string => {
@@ -39,6 +40,7 @@ export function SearchView() {
   const [scope, setScope] = useState<Scope>('all')
   const [caseSensitive, setCaseSensitive] = useState(false)
   const [wholeWord, setWholeWord] = useState(true)
+  const [phrase, setPhrase] = useState(false)
   const [loading, setLoading] = useState(false)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [results, setResults] = useState<SearchResult[] | null>(null)
@@ -81,7 +83,8 @@ export function SearchView() {
                   modules: [name],
                   scope,
                   caseSensitive,
-                  wholeWord,
+                  wholeWord: phrase ? false : wholeWord,
+                  phrase,
                   limit: 2000
                 })
                 .then((list) => list.slice(0, 2000))
@@ -113,7 +116,8 @@ export function SearchView() {
           modules: [module],
           scope,
           caseSensitive,
-          wholeWord,
+          wholeWord: phrase ? false : wholeWord,
+          phrase,
           limit: 100000
         })
         setResults(found)
@@ -125,7 +129,7 @@ export function SearchView() {
         }
         setTotal(found.length)
         api.bible
-          .searchCount({ query: needle, modules: [module], scope, caseSensitive, wholeWord })
+          .searchCount({ query: needle, modules: [module], scope, caseSensitive, wholeWord: phrase ? false : wholeWord, phrase })
           .then((real) => {
             if (real > found.length) setTotal(real)
           })
@@ -184,6 +188,18 @@ export function SearchView() {
       map.push(i)
     }
     const marks: Array<[number, number]> = []
+    // Modo frase: marca la FRASE completa contigua (en orden), no palabras sueltas.
+    if (phrase && tokens.length > 1) {
+      const patron = tokens.map((token) => token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^\\p{L}\\p{N}]*')
+      const frase = new RegExp(patron, 'u')
+      const idx = frase.exec(hay)
+      if (idx) {
+        const ini = map[idx.index]
+        const fin = (map[idx.index + idx[0].length - 1] ?? text.length - 1) + 1
+        return `${text.slice(0, ini)}<mark>${text.slice(ini, fin)}</mark>${text.slice(fin)}`
+      }
+      return text
+    }
     for (const token of tokens.sort((a, b) => b.length - a.length)) {
       let from = 0
       for (;;) {
@@ -270,10 +286,19 @@ export function SearchView() {
             />
             {t('search.caseSensitive')}
           </label>
+          <label className="filter-check" title={t('search.phraseHint')}>
+            <input
+              type="checkbox"
+              checked={phrase}
+              onChange={(e) => setPhrase(e.target.checked)}
+            />
+            {t('search.phrase')}
+          </label>
           <label className="filter-check">
             <input
               type="checkbox"
-              checked={wholeWord}
+              checked={wholeWord && !phrase}
+              disabled={phrase}
               onChange={(e) => setWholeWord(e.target.checked)}
             />
             {t('search.wholeWord')}
@@ -302,9 +327,9 @@ export function SearchView() {
             <p className="muted" style={{ fontSize: 13 }}>
               {t('search.count', { count: results.length })}
               {total != null && total > results.length
-                ? ` · ${t('search.ofTotal', { total })}`
+                ? ` � ${t('search.ofTotal', { total })}`
                 : total != null && results.length > 0
-                  ? ` · ${t('search.exact')}`
+                  ? ` � ${t('search.exact')}`
                   : ''}
             </p>
             <div className="search-list">
@@ -319,7 +344,7 @@ export function SearchView() {
                   >
                     <div className="ref">
                       {ref}
-                      {hit.module !== module ? ` Â· ${hit.module}` : ''}
+                      {hit.module !== module ? ` · ${hit.module}` : ''}
                     </div>
                     <div className="text scripture-result">
                       <TextoTraducido

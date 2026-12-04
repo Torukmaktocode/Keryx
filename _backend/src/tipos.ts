@@ -28,6 +28,8 @@ export interface Env {
   LICENCIA_PRIVADA: string
   LICENCIA_PUBLICA: string
   OPENAI_KEY?: string
+  AZURE_KEY?: string
+  AZURE_REGION?: string
 }
 
 export type Rta<T = unknown> =

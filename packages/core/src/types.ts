@@ -12,6 +12,9 @@ export type ModuleSource = 'local' | 'remote'
 /** Enfoque de traduccion para comparar biblias (espectro de equivalencia experto). */
 export type TranslationProfile = 'formal' | 'dinamica' | 'parafrasis' | 'ampliada' | 'original'
 
+/** Motor de traduccion: neural local (daemon) o nube (Google/Azure/MyMemory). */
+export type MotorTraduccion = 'neural' | 'nube'
+
 export interface SwordModule {
   name: string
   description: string
@@ -68,6 +71,22 @@ export interface LexisCollocation {
   count: number
 }
 
+/** Token del índice Strong con su posición exacta dentro del texto limpio del verso. */
+export interface LexisTokenPos {
+  gloss: string
+  strongs: string[]
+  morfologia: string[]
+  ini: number
+  fin: number
+}
+
+export interface LexisVersoTokens {
+  book: string
+  chapter: number
+  verse: number
+  toks: LexisTokenPos[]
+}
+
 export interface Verse {
   book: string
   chapter: number
@@ -100,6 +119,8 @@ export interface SearchOptions {
   scope?: 'all' | 'ot' | 'nt'
   caseSensitive?: boolean
   wholeWord?: boolean
+  /** Modo frase exacta: tokens contiguos y en orden. */
+  phrase?: boolean
   modules?: string[]
   limit?: number
 }
@@ -165,6 +186,10 @@ export interface AppSettings {
   deepSermon: boolean
   /** Traducción en tiempo real del contenido ('off' o código BCP-47 corto). */
   translateLocale: string
+  /** Motor de traducción: 'neural' (daemon local) o 'nube' (Google/Azure/MyMemory). */
+  translateMotor: MotorTraduccion
+  /** URL del Worker que guarda la clave Azure para el modo nube. */
+  translateWorkerUrl: string
   /** Última lectura del Lector (se restaura al abrir la app). */
   lastRead?: { book: string; chapter: number }
   /** Layout del modo Estudio (plantilla, paneles, anchos, sincronia). */
@@ -326,6 +351,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showStrongs: false,
   deepSermon: true,
   translateLocale: 'off',
+  translateMotor: 'neural',
+  translateWorkerUrl: '',
   study: DEFAULT_STUDY,
   templates: { custom: [] }
 }

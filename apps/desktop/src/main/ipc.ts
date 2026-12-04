@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { join } from 'node:path'
-import { existsSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import {
   IPC,
@@ -16,6 +16,7 @@ import {
   strongsOccurrencesSchema,
   lexisSearchSchema,
   lexisCollocationsSchema,
+  lexisTokensSchema,
   documentCreateSchema,
   documentIdSchema,
   documentSaveSchema,
@@ -33,7 +34,6 @@ import {
   oracionComentarSchema,
   oracionComentariosSchema,
   presentationSaveSchema,
-  detectAppLocale,
   searchRequestSchema,
   settingsPatchSchema,
   suggestSchema,
@@ -48,7 +48,7 @@ import {
 import { SwordService } from '@keryx/sword'
 import { JsonStore } from '@keryx/db'
 import { aiChat, aiStatus } from './ai'
-import { registerTraductorIpc, precalentarPar } from './traductor'
+import { registerTraductorIpc, precalentarPar, sincronizarDesde, hayMotorLocal } from './traductor'
 import { buscarCoalicion } from './coalicion'
 import { CHECKOUT_URL } from '@keryx/core/licencia'
 import { licencia } from './licencia-puente'
@@ -78,13 +78,32 @@ export async function registerIpc(
   bibliotecaPath?: string
 ): Promise<JsonStore | undefined> {
   const storePath = join(app.getPath('userData'), 'keryx-store.json')
-  // Primer arranque: nadie ha usado la app → el idioma del sistema manda
-  // (interfaz + traducción del contenido). Nunca se pisa una elección guardada.
+  // La app es para pastores hispanohablantes: SIEMPRE arranca en español.
+  // (El locale del sistema la empujaba al inglés — decisión del pastor 2026-12-02.)
   const primerArranque = !existsSync(storePath)
   const store = new JsonStore(storePath)
   if (primerArranque) {
-    const detected = detectAppLocale(app.getLocale())
-    store.setSettings({ uiLocale: detected, translateLocale: detected })
+    // Build liviano (Mac, Keryx Lite de Windows) no trae motor neural: el
+    // motor por defecto es nube (Google gtx). La Keryx completa de Windows
+    // sigue arrancando con el daemon local.
+    const motor = !hayMotorLocal() || process.platform === 'darwin' ? 'nube' : 'neural'
+    store.setSettings({ uiLocale: 'es', translateLocale: 'es', translateMotor: motor })
+    store.flush()
+  } else if (!existsSync(join(app.getPath('userData'), 'default-es.hecho'))) {
+    /* Migración única: instalações ya abiertas en inglés vuelven a español
+     * una sola vez; después la elección del usuario manda. */
+    store.setSettings({ uiLocale: 'es', translateLocale: 'es' })
+    store.flush()
+    try {
+      writeFileSync(join(app.getPath('userData'), 'default-es.hecho'), 'ok')
+    } catch {
+      // sin escritura: se reintentará al próximo arranque
+    }
+  }
+  if (!hayMotorLocal() && store.getSettings().translateMotor === 'neural') {
+    /* Build liviano con ajuste viejo "neural": la verdad es que solo puede
+     * ir por nube — el toggle ya no existe y el precalentado se apaga. */
+    store.setSettings({ translateMotor: 'nube' })
     store.flush()
   }
   const sword = await SwordService.create(dataPath, eswordPath, bibliotecaPath)
@@ -210,6 +229,10 @@ export async function registerIpc(
     const req = lexisCollocationsSchema.parse(args[0])
     return sword.lexisCollocations(req)
   })
+  register(IPC.lexisTokens, (args) => {
+    const req = lexisTokensSchema.parse(args[0])
+    return sword.lexisTokens(req)
+  })
   register(IPC.coalicionBuscar, (args) => {
     const req = coalicionRequestSchema.parse(args[0])
     return buscarCoalicion(req)
@@ -239,6 +262,7 @@ export async function registerIpc(
     const patch = settingsPatchSchema.parse(args[0])
     const anterior = store.getSettings().translateLocale
     const settings = store.setSettings(patch)
+    sincronizarDesde(settings)
     if (patch.translateLocale && patch.translateLocale !== anterior) {
       void precalentarPar(patch.translateLocale)
     }
@@ -338,7 +362,7 @@ export async function registerIpc(
     return oracionComentarios(id)
   })
 
-  registerTraductorIpc(register, () => store.getSettings().translateLocale)
+  registerTraductorIpc(register, () => store.getSettings().translateLocale, () => store.getSettings())
 
   return store
 }

@@ -7,7 +7,8 @@ import type {
   Document,
   LexisCollocationsInput,
   LexisSearchInput,
-  LexisSearchResult,
+  LexisTokensInput,
+  LexisVersoTokens,
   ModuleCoverage,
   Result,
   SearchOptions,
@@ -117,10 +118,12 @@ export const api = {
       raw.coalicion ? unwrap(raw.coalicion.buscar(req)) : Promise.resolve([])
   },
   lexis: {
-    search: (req: LexisSearchInput): Promise<LexisSearchResult> =>
+    search: (req: LexisSearchInput) =>
       raw.lexis ? unwrap(raw.lexis.search(req)) : Promise.resolve({ total: 0, truncated: false, versos: [], ms: 0 }),
     collocations: (req: LexisCollocationsInput): Promise<Array<{ gloss: string; count: number }>> =>
-      raw.lexis ? unwrap(raw.lexis.collocations(req)) : Promise.resolve([])
+      raw.lexis ? unwrap(raw.lexis.collocations(req)) : Promise.resolve([]),
+    tokens: (req: LexisTokensInput): Promise<LexisVersoTokens[]> =>
+      raw.lexis?.tokens ? unwrap(raw.lexis.tokens(req)) : Promise.resolve([])
   },
   documents: {
     list: (): Promise<DocumentMeta[]> => unwrap(raw.documents.list()),
@@ -163,7 +166,9 @@ export const api = {
     modelos: (): Promise<EstadoModelosTraductor> =>
       raw.translate.modelos
         ? unwrap(raw.translate.modelos())
-        : Promise.resolve({ estado: 'pendiente', archivo: '', descargado: 0, total: 0 })
+        : Promise.resolve({ estado: 'pendiente', archivo: '', descargado: 0, total: 0 }),
+    idiomasGtx: (): Promise<Array<{ code: string; nombre: string }>> =>
+      raw.translate.idiomasGtx ? unwrap(raw.translate.idiomasGtx()) : Promise.resolve([])
   },
   ai: {
     chat: (req: AiChatRequest): Promise<AiChatResult> => unwrap(raw.ai.chat(req)),

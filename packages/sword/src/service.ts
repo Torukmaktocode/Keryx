@@ -3,6 +3,8 @@ import type {
   LexisCollocationsInput,
   LexisSearchInput,
   LexisSearchResult,
+  LexisTokensInput,
+  LexisVersoTokens,
   ModuleCoverage,
   Repository,
   SearchOptions,
@@ -173,6 +175,12 @@ export class SwordService {
   /** Lexis: colocaciones de un Strong#. */
   async lexisCollocations(input: LexisCollocationsInput): Promise<Array<{ gloss: string; count: number }>> {
     if (this.provider.lexisCollocations) return this.provider.lexisCollocations(input)
+    return []
+  }
+
+  /** Lexis: tokens del capitulo (posiciones exactas en el texto ES). */
+  async lexisTokens(input: LexisTokensInput): Promise<LexisVersoTokens[]> {
+    if (this.provider.lexisTokens) return this.provider.lexisTokens(input)
     return []
   }
 }

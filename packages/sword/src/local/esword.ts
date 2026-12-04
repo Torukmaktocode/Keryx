@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, statSync } from 'node:fs'
+﻿import { existsSync, readdirSync, statSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import {
@@ -7,6 +7,8 @@ import {
   type LexisCollocationsInput,
   type LexisSearchInput,
   type LexisSearchResult,
+  type LexisTokensInput,
+  type LexisVersoTokens,
   type ModuleCategory,
   type ModuleCoverage,
   type Repository,
@@ -59,10 +61,29 @@ function renderEsword(text: string): string {
   return text.trim()
 }
 
+/** Entidades HTML latinas frecuentes en los módulos e-Sword (tildes, eñes, signos). */
+const ENTIDADES: Record<string, string> = {
+  aacute: 'á', eacute: 'é', iacute: 'í', oacute: 'ó', uacute: 'ú', uuml: 'ü', ntilde: 'ñ',
+  Aacute: 'Á', Eacute: 'É', Iacute: 'Í', Oacute: 'Ó', Uacute: 'Ú', Uuml: 'Ü', Ntilde: 'Ñ',
+  agrave: 'à', egrave: 'è', igrave: 'ì', ograve: 'ò', ugrave: 'ù',
+  acirc: 'â', ecirc: 'ê', icirc: 'î', ocirc: 'ô', ucirc: 'û',
+  atilde: 'ã', otilde: 'õ', ccedil: 'ç',
+  mdash: '—', ndash: '–', hellip: '…', laquo: '«', raquo: '»',
+  ldquo: '“', rdquo: '”', lsquo: '‘', rsquo: '’', apos: "'", quot: '"',
+  lt: '<', gt: '>', bull: '•', deg: '°'
+}
+
 function stripHtml(text: string): string {
   return text
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/g, ' ')
+    .replace(/&(?!amp;)([a-zA-Z]+|#\d+);/g, (m, name: string) => {
+      if (/^#\d+$/.test(name)) {
+        const code = Number(name.slice(1))
+        return code > 0 && code < 0x110000 ? String.fromCharCode(code) : m
+      }
+      return ENTIDADES[name] ?? m
+    })
     .replace(/&amp;/g, '&')
     .replace(/\s+/g, ' ')
     .trim()
@@ -72,12 +93,18 @@ function escapeLike(value: string): string {
   return value.replace(/[%_\\]/g, (m) => `\\${m}`)
 }
 
+/** Minusculas y sin acentos PRESERVANDO la longitud (indices mapean al original). */
+const FOLD: Record<string, string> = { á: 'a', é: 'e', í: 'i', ó: 'o', ú: 'u', ü: 'u', ñ: 'n' }
+function fold(text: string): string {
+  return text.toLowerCase().replace(/[áéíóúüñ]/g, (c) => FOLD[c] ?? c)
+}
+
 function snippet(text: string, query: string, radius = 120): string {
-  const index = text.toLowerCase().indexOf(query.toLowerCase())
+  const index = fold(text).indexOf(fold(query))
   if (index === -1) return text.slice(0, radius * 2)
   const start = Math.max(0, index - radius)
   const end = Math.min(text.length, index + query.length + radius)
-  return `${start > 0 ? '…' : ''}${text.slice(start, end)}${end < text.length ? '…' : ''}`
+  return `${start > 0 ? '.' : ''}${text.slice(start, end)}${end < text.length ? '.' : ''}`
 }
 
 interface EswordRoot {
@@ -240,6 +267,7 @@ export class EswordProvider implements SwordProvider {
   private modules: EswordModule[] = []
   private readonly dbs = new Map<string, DatabaseSync>()
   private readonly vocab = new Map<string, string[]>()
+  private readonly dictFilas = new Map<string, Array<{ topic: string; text: string }>>()
   private lexis: LexisIndex | null = null
 
   private constructor(private readonly roots: EswordRoot[]) {}
@@ -261,6 +289,10 @@ export class EswordProvider implements SwordProvider {
 
   async lexisCollocations(input: LexisCollocationsInput): Promise<Array<{ gloss: string; count: number }>> {
     return this.lexisIndex().collocations(input.strong, input.limite)
+  }
+
+  async lexisTokens(input: LexisTokensInput): Promise<LexisVersoTokens[]> {
+    return this.lexisIndex().tokensDeCapitulo(input.book, input.chapter)
   }
 
   /** Crea el proveedor con raiz principal (esword/) y raices extra (biblioteca/...). */
@@ -752,6 +784,28 @@ export class EswordProvider implements SwordProvider {
     return out.sort((a, b) => a.module.localeCompare(b.module))
   }
 
+  /** Filas {topic, text} de un dictTable/GenBook, cacheadas (el GLOB crudo no ve entidades). */
+  private dictFilasCache(conf: EswordModule): Array<{ topic: string; text: string }> {
+    const cached = this.dictFilas.get(conf.name)
+    if (cached) return cached
+    try {
+      const db = this.open(conf.path)
+      const columns = this.columns(db, conf.dictTable!)
+      const topicCol = columns.find((c) => /topic|term|word|key|title/i.test(c)) ?? columns[0]
+      const defCol =
+        columns.find((c) => /definition|def\b|meaning|notes|data|content|body|text/i.test(c)) ??
+        columns[1] ??
+        columns[0]
+      const rows = db
+        .prepare(`SELECT ${topicCol} AS topic, ${defCol} AS text FROM ${conf.dictTable}`)
+        .all() as Array<{ topic: string; text: string }>
+      this.dictFilas.set(conf.name, rows)
+      return rows
+    } catch {
+      return []
+    }
+  }
+
   async search(options: SearchOptions): Promise<SearchResult[]> {
     const targets = options.modules?.length
       ? options.modules
@@ -764,7 +818,8 @@ export class EswordProvider implements SwordProvider {
     const tokens = tokenizeQuery(options.query)
     const matchOptions = {
       caseSensitive: options.caseSensitive ?? false,
-      wholeWord: options.wholeWord ?? true
+      wholeWord: options.wholeWord ?? true,
+      phrase: options.phrase ?? false
     }
     // El pre-filtro trae un superconjunto; se amplia para que el filtro por
     // palabra completa no agote los candidatos antes de llenar el limite pedido.
@@ -823,18 +878,10 @@ export class EswordProvider implements SwordProvider {
             if (results.length >= limit) return results
           }
         } else if (conf.dictTable) {
-          const columns = this.columns(db, conf.dictTable)
-          const topicCol = columns.find((c) => /topic|term|word|key|title/i.test(c)) ?? columns[0]
-          const defCol =
-            columns.find((c) => /definition|def\b|meaning|notes|data|content|body|text/i.test(c)) ??
-            columns[1] ??
-            columns[0]
-          const rows = db
-            .prepare(
-              `SELECT ${topicCol} AS topic, ${defCol} AS text FROM ${conf.dictTable} WHERE ${defCol} GLOB ? LIMIT ?`
-            )
-            .all(glob, likeLimit) as Array<{ topic: string; text: string }>
-          for (const row of rows) {
+            // el GLOB corre sobre el HTML crudo (acentos como &oacute;): barrido
+            // completo filtrado en JS (cacheado por módulo) es completo y fold-aware
+            const rows = this.dictFilasCache(conf)
+            for (const row of rows) {
             const plain = stripHtml(renderEsword(row.text ?? ''))
             if (tokens.length && !matchesQuery(plain, tokens, matchOptions)) continue
             results.push({
@@ -952,7 +999,8 @@ export class EswordProvider implements SwordProvider {
     const glob = `*${accentGlob(options.query)}*`
     const matchOptions = {
       caseSensitive: options.caseSensitive ?? false,
-      wholeWord: options.wholeWord ?? true
+      wholeWord: options.wholeWord ?? true,
+      phrase: options.phrase ?? false
     }
     const scopeFrom = options.scope === 'nt' ? 40 : 1
     const scopeTo = options.scope === 'ot' ? 39 : 66

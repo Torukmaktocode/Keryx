@@ -1,14 +1,14 @@
 import { useEffect, useState, type ReactElement } from 'react'
 import { LOCALES, useI18n, type TranslationKey } from '@keryx/i18n'
-import type { AppSettings, EstadoModelosTraductor, LenguaEstado } from '@keryx/core'
+import type { AppSettings, LenguaEstado } from '@keryx/core'
 import { useAppStore, type View } from '../store/appStore'
 import { Icon, type IconName } from './Icon'
 import { api } from '../lib/api'
 import {
-  estadoTraduccion,
   formatoDuracion,
   msDeCarga,
   NATIVAS,
+  registrarIdiomasGtx,
   useCargaIdioma
 } from '../lib/traductor'
 
@@ -20,11 +20,9 @@ const ITEMS: { id: View; icon: IconName }[] = [
   { id: 'assistant', icon: 'spark' },
   { id: 'inspiration', icon: 'star' },
   { id: 'oracion', icon: 'spark' },
-  { id: 'library', icon: 'library' },
   { id: 'write', icon: 'write' },
   { id: 'templates', icon: 'templates' },
   { id: 'presentaciones', icon: 'slides' },
-  { id: 'modules', icon: 'modules' },
   { id: 'settings', icon: 'settings' }
 ]
 
@@ -36,50 +34,26 @@ export function Sidebar() {
   const translateLocale = useAppStore((s) => s.settings.translateLocale)
   const updateSettings = useAppStore((s) => s.updateSettings)
   const toggleSidebar = useAppStore((s) => s.toggleSidebar)
-  const [motor, setMotor] = useState<{ available: boolean } | null>(null)
   const [lenguas, setLenguas] = useState<LenguaEstado[]>([])
-  const [modelos, setModelos] = useState<EstadoModelosTraductor | null>(null)
+  const [panelAbierto, setPanelAbierto] = useState(false)
+  const [idiomasGtx, setIdiomasGtx] = useState<Array<{ code: string; nombre: string }>>([])
+  const [filtro, setFiltro] = useState('')
 
   useEffect(() => {
-    void estadoTraduccion().then((status) => setMotor(status))
-    void api.translate.lenguas().then((lenguas) => setLenguas(lenguas))
-    let vivo = true
-    let timer: number | undefined
-    const sondear = (): void => {
-      void api.translate.modelos().then((m) => {
-        if (!vivo) return
-        setModelos(m)
-        if (m.estado === 'descargando') timer = window.setTimeout(sondear, 2000)
-      })
-    }
-    sondear()
-    return () => {
-      vivo = false
-      if (timer !== undefined) window.clearTimeout(timer)
-    }
-  }, [])
-
-  /* Revalidar el estado del motor cuando se cambia de idioma: el banner
-   * "no disponible" no puede quedar pegado si el daemon ya se relanzó. */
-  useEffect(() => {
-    let vivo = true
-    void estadoTraduccion().then((status) => {
-      if (vivo) setMotor(status)
+    /* Recarga al ABRIR el panel (y al montar): si el primer fetch del
+     * catálogo falló al arrancar, abrir "Más idiomas" reintenta. */
+    if (!panelAbierto || idiomasGtx.length) return
+    void api.translate.idiomasGtx().then((lista) => {
+      if (lista.length) {
+        setIdiomasGtx(lista)
+        registrarIdiomasGtx(lista.map((i) => i.code))
+      }
     })
-    return () => {
-      vivo = false
-    }
-  }, [translateLocale])
+  }, [panelAbierto, idiomasGtx.length])
 
-  /* Mientras el motor no esté listo (instalando Python portatil o Argos)
-   * el estado se revalida cada 10 s: el banner se quita solo. */
   useEffect(() => {
-    if (motor?.available !== false) return
-    const timer = window.setInterval(() => {
-      void estadoTraduccion().then((status) => setMotor(status))
-    }, 10_000)
-    return () => window.clearInterval(timer)
-  }, [motor?.available])
+    void api.translate.lenguas().then((lenguas) => setLenguas(lenguas))
+  }, [])
 
   return (
     <aside className="sidebar">
@@ -104,28 +78,35 @@ export function Sidebar() {
         </button>
       </nav>
       <div className="sidebar-footer">
-        {locale !== 'es' && motor && !motor.available && (
-          <small className="muted" style={{ display: 'block', padding: '2px 6px' }}>
-            {modelos?.estado === 'descargando'
-              ? t('traduccion.motoresDescargando', {
-                  pct: modelos.total
-                    ? Math.min(100, Math.round((modelos.descargado / modelos.total) * 100))
-                    : 0
-                })
-              : t('traduccion.noDisponible')}
-          </small>
-        )}
-        <div className="lang-switch" title={t('settings.language')}>
-          {LOCALES.map((code) => (
-            <ChipMayor
-              key={code}
-              code={code}
-              activo={locale === code && !NATIVAS.includes(translateLocale)}
-              titulo={t(`language.${code}` as TranslationKey)}
-              onElegir={() => void updateSettings({ uiLocale: code, translateLocale: code })}
-            />
-          ))}
-        </div>
+          <div className="lang-switch" title={t('settings.language')}>
+            {LOCALES.map((code) => (
+              <ChipMayor
+                key={code}
+                code={code}
+                activo={locale === code && !NATIVAS.includes(translateLocale)}
+                titulo={t(`language.${code}` as TranslationKey)}
+                onElegir={() => {
+                  /* idioma de PLATAFORMA: UI + prioridad de módulos nativos
+                   * (biblias/comentarios/diccionarios del idioma primero).
+                   * La traducción es la capa aparte: si estaba activa sigue
+                   * al nuevo idioma; si estaba apagada, sigue apagada. */
+                  const activa = translateLocale !== 'off'
+                  void updateSettings({ uiLocale: code, translateLocale: activa ? code : 'off' })
+                }}
+              />
+            ))}
+          </div>
+          <div className="lang-switch traduccion" title={t('sidebar.traduccionHint')}>
+            <button
+              className={translateLocale !== 'off' ? 'active' : ''}
+              onClick={() =>
+                void updateSettings({ translateLocale: translateLocale === 'off' ? locale : 'off' })
+              }
+            >
+              <span>{t('sidebar.traduccion')}</span>
+              {translateLocale !== 'off' && <small>{translateLocale.toUpperCase()}</small>}
+            </button>
+          </div>
         <div className="lang-switch nativas" title={t('settings.nativas')}>
           {(lenguas.length ? lenguas.map((l) => l.code) : NATIVAS).map((code) => {
             const estado = lenguas.find((l) => l.code === code)
@@ -140,6 +121,52 @@ export function Sidebar() {
               />
             )
           })}
+        </div>
+        <div className="lang-mas">
+            <button
+              className={panelAbierto ? 'active' : ''}
+              onClick={() => {
+                setPanelAbierto(!panelAbierto)
+                setFiltro('')
+              }}
+            >
+              <span>{panelAbierto ? t('traduccion.menosIdiomas') : t('traduccion.masIdiomas')}</span>
+            </button>
+            {panelAbierto && (
+              <div className="lang-mas-panel">
+                <input
+                  type="search"
+                  value={filtro}
+                  placeholder={t('traduccion.buscarIdioma')}
+                  onChange={(e) => setFiltro(e.target.value)}
+                />
+                <div className="lang-mas-lista">
+                  {idiomasGtx
+                    .filter(
+                      (i) =>
+                        !filtro ||
+                        i.nombre.toLowerCase().includes(filtro.toLowerCase()) ||
+                        i.code.includes(filtro.toLowerCase())
+                    )
+                    .map((i) => (
+                      <button
+                        key={i.code}
+                        className={translateLocale === i.code ? 'active' : ''}
+                        title={i.code}
+                        onClick={() => {
+                          void updateSettings({ translateLocale: i.code })
+                          setPanelAbierto(false)
+                        }}
+                      >
+                        {i.nombre}
+                      </button>
+                    ))}
+                  {!idiomasGtx.length && (
+                    <small className="muted">{t('traduccion.sinCatalogo')}</small>
+                  )}
+                </div>
+              </div>
+            )}
         </div>
       </div>
     </aside>

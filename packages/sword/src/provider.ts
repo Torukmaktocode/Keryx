@@ -3,6 +3,8 @@ import type {
   LexisCollocationsInput,
   LexisSearchInput,
   LexisSearchResult,
+  LexisTokensInput,
+  LexisVersoTokens,
   ModuleCoverage,
   Repository,
   SearchOptions,
@@ -56,4 +58,6 @@ export interface SwordProvider {
   lexisSearch?(input: LexisSearchInput): Promise<LexisSearchResult>
   /** Lexis: colocaciones de un Strong# (opcional; solo e-Sword). */
   lexisCollocations?(input: LexisCollocationsInput): Promise<Array<{ gloss: string; count: number }>>
+  /** Lexis: tokens del capitulo con posicion exacta en el texto ES (opcional). */
+  lexisTokens?(input: LexisTokensInput): Promise<LexisVersoTokens[]>
 }

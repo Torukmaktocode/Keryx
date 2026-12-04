@@ -13,7 +13,14 @@
  *   (el resto del verso queda como contexto lukewarm).
  */
 import { DatabaseSync } from 'node:sqlite'
-import { CANONICAL_BOOKS, type LexisSearchInput, type LexisSearchResult, type LexisVerso } from '@keryx/core'
+import {
+  CANONICAL_BOOKS,
+  type LexisSearchInput,
+  type LexisSearchResult,
+  type LexisTokenPos,
+  type LexisVerso,
+  type LexisVersoTokens
+} from '@keryx/core'
 import { cumpleRasgo, esCodigoMorfologia } from '@keryx/core'
 
 interface TokenIndice {
@@ -93,8 +100,8 @@ export class LexisIndex {
           const previo = crudo.slice(cursor, m.index)
           const limpio = limpiarTexto(previo)
           if (limpio) {
-            const cleanStart = textoLimpio.length
             if (textoLimpio) textoLimpio += ' '
+            const cleanStart = textoLimpio.length
             textoLimpio += limpio
             const glosa = limpiarGlosa(limpio)
             if (glosa) {
@@ -229,6 +236,35 @@ export class LexisIndex {
     }
 
     return { total, truncated: total > salida.length, versos: salida, ms: Math.round(performance.now() - inicio) }
+  }
+
+  /**
+   * Tokens del capitulo con su posicion EXACTA dentro del texto limpio del
+   * verso: para marcar en la columna ES la palabra cuyo Strong# coincide con
+   * el token clicado del interlineal (guia visual del visor).
+   */
+  tokensDeCapitulo(book: string, chapter: number): LexisVersoTokens[] {
+    const num = CANONICAL_BOOKS.findIndex((b) => b.code === book) + 1
+    if (num <= 0) return []
+    const versos = this.asegurar()
+    const salida: LexisVersoTokens[] = []
+    for (const verso of versos) {
+      if (verso.b !== num || verso.c !== chapter) continue
+      const toks: LexisTokenPos[] = verso.toks.map((t) => ({
+        gloss: t.gloss,
+        strongs: t.strongs,
+        morfologia: t.morfologia,
+        ini: t.ini,
+        fin: t.fin
+      }))
+      salida.push({
+        book: CANONICAL_BOOKS[verso.b - 1]?.code ?? String(verso.b),
+        chapter: verso.c,
+        verse: verso.v,
+        toks
+      })
+    }
+    return salida
   }
 
   /**

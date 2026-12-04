@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
 import {
+  esLenguaOriginalTexto,
   normalizarIdioma,
   plainText,
   translateMarkdownCon,
@@ -27,6 +28,31 @@ describe('normalizarIdioma (idioma por módulo, sin detector)', () => {
     expect(normalizarIdioma('GR')).toBe('gr')
     expect(normalizarIdioma('')).toBe('')
     expect(normalizarIdioma(undefined)).toBe('')
+  })
+})
+
+describe('esLenguaOriginalTexto (guard por script griego/hebreo)', () => {
+  it('detecta un texto mayormente griego', () => {
+    expect(esLenguaOriginalTexto('ἀποκάλυψις Ἰησοῦ χριστοῦ ἣν ἔδωκεν αὐτῷ ὁ θεός')).toBe(true)
+  })
+
+  it('detecta un texto mayormente hebreo (RTL)', () => {
+    expect(esLenguaOriginalTexto('בראשית ברא אלהים את השמים ואת הארץ')).toBe(true)
+  })
+
+  it('deja pasar el español aunque traiga una cita griega', () => {
+    expect(esLenguaOriginalTexto('En el original dice ἀγάπη: amor sacrificial')).toBe(false)
+    expect(esLenguaOriginalTexto('Bienaventurado el que lee y los que oyen')).toBe(false)
+  })
+
+  it('cadenas cortas o vacías no son originales', () => {
+    expect(esLenguaOriginalTexto('')).toBe(false)
+    expect(esLenguaOriginalTexto('amor')).toBe(false)
+    expect(esLenguaOriginalTexto('אָב')).toBe(false)
+  })
+
+  it('una palabra puramente griega tampoco va al motor', () => {
+    expect(esLenguaOriginalTexto('ἀγάπη')).toBe(true)
   })
 })
 
@@ -107,5 +133,17 @@ describe('translateMarkdownCon (estructura y citas intactas)', () => {
     const out2 = await translateMarkdownCon(md, identidad)
     expect(out1).toBe(out2)
     expect(out1.split('\n').length).toBe(md.split('\n').length)
+  })
+
+  it('jamás traduce líneas griegas del sermón (interlineal/exégesis = dato)', async () => {
+    const griego = 'ἀποκάλυψις Ἰησοῦ χριστοῦ ἣν ἔδωκεν αὐτῷ ὁ θεός'
+    const out = await translateMarkdownCon(griego, identidad)
+    expect(out).toBe(griego)
+  })
+
+  it('el guard por script deja pasar el español aunque traiga una palabra griega', async () => {
+    const mixto = 'En el original dice ἀγάπη: amor sacrificial'
+    const out = await translateMarkdownCon(mixto, identidad)
+    expect(out).toBe(`T:${mixto}`)
   })
 })

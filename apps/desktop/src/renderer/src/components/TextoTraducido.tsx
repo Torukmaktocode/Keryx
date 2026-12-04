@@ -1,7 +1,7 @@
 import type { JSX } from 'react'
 import { useI18n } from '@keryx/i18n'
 import { useAppStore } from '../store/appStore'
-import { normalizarIdioma, useTranslated } from '../lib/traductor'
+import { esLenguaOriginal, normalizarIdioma, useTranslated } from '../lib/traductor'
 
 /**
  * Muestra un bloque de contenido (HTML de módulo o texto plano) traducido en
@@ -24,7 +24,11 @@ export function TextoTraducido({
   const { t } = useI18n()
   const target = useAppStore((s) => s.settings.translateLocale)
   const estado = useTranslated(plain, lang, target)
-  const aplica = target !== 'off' && Boolean(normalizarIdioma(lang)) && normalizarIdioma(lang) !== target
+  const aplica =
+    target !== 'off' &&
+    Boolean(normalizarIdioma(lang)) &&
+    normalizarIdioma(lang) !== target &&
+    !esLenguaOriginal(lang)
 
   if (!aplica || estado.revertido) {
     if (html !== undefined) {

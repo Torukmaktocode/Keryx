@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { StrongsOccurrence, SwordModule } from '@keryx/core'
 import { api } from '../lib/api'
+import { TextoTraducido } from './TextoTraducido'
 import { roman, clusterSenses, bookSectionCounts, bookLabel, greekLemmaOf, transliterateGreek, type Sense } from '../lib/greek'
 
 interface Props {
@@ -161,13 +162,13 @@ export function ExegesisCard({ code, word, definition, modules, onOpenRef, onSen
 
       {open && (
         <div className="bdag-body">
-          {definition && <p className="bdag-strong">{definition}</p>}
+          {definition && <TextoTraducido plain={definition} lang="en" className="bdag-strong" />}
 
           {lemmaHits.map((hit) => (
             <div className="bdag-lex" key={hit.module}>
               <span className="bdag-lex-source">{hit.module}</span>
               <span className="bdag-lex-topic">{hit.topic}</span>
-              <p>{hit.definition}</p>
+              <TextoTraducido plain={hit.definition} lang="es" />
             </div>
           ))}
 

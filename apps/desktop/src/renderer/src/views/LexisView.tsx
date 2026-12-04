@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Lexis: estudio de las lenguas originales (griego NT + hebreo AT), 0 tokens,
  * con los interlineales REALES de la biblioteca (Nestle-Aland + BHS) y el
  * motor de busqueda por rasgos (indice invertido LexisIndex en el main).
@@ -16,14 +16,17 @@ import {
   booksByTestament,
   cumpleRasgo,
   type LexisSearchInput,
+  type LexisTokenPos,
   type LexisVerso
 } from '@keryx/core'
 import { api } from '../lib/api'
 import { useAppStore } from '../store/appStore'
 import { Icon } from '../components/Icon'
 import { ExegesisCard } from '../components/ExegesisCard'
+import { TextoTraducido } from '../components/TextoTraducido'
 import { downloadDocument } from '../lib/exportDoc'
-import { parseInterlinearNA, parseInterlinearBHS, interlinearVacio, etiquetasDeMorfologia } from '../lib/lexisParsers'
+import { parseInterlinearNA, parseInterlinearBHS, interlinearVacio, etiquetasDeMorfologia, decodificarEntidades, moduloGriegoAcentuado, acentuarTokens } from '../lib/lexisParsers'
+import { traducirLoteMulti } from '../lib/traductor'
 import type { TokenInterlinear } from '../lib/lexisTipos'
 
 type LexisTab = 'visor' | 'busqueda'
@@ -80,9 +83,11 @@ const fold = (v: string): string =>
   v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 
 const limpiarTextoBase = (html: string): string =>
-  html
-    .replace(/<num\b[^>]*>[\s\S]*?<\/num>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ')
+  decodificarEntidades(
+    html
+      .replace(/<num\b[^>]*>[\s\S]*?<\/num>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+  )
     .replace(/\s+/g, ' ')
     .trim()
 
@@ -101,13 +106,87 @@ function tokenCumple(token: TokenInterlinear, termino: TerminoInput): boolean {
   return true
 }
 
+/** Marca en el texto ES la palabra equivalente a la glosa del token (solo
+ *  guia visual: la glosa del interlineal puede no coincidir con la RV60). */
+function partesGuiaES(textoEs: string, gloss: string): Array<{ text: string; guia: boolean }> {
+  const objetivo = gloss.trim()
+  if (!objetivo) return [{ text: textoEs, guia: false }]
+  const patron = objetivo
+    .split(/\s+/)
+    .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('[^\\p{L}\\p{N}]*')
+  const m = new RegExp(patron, 'iu').exec(textoEs)
+  if (m) {
+    return [
+      { text: textoEs.slice(0, m.index), guia: false },
+      { text: m[0], guia: true },
+      { text: textoEs.slice(m.index + m[0].length), guia: false }
+    ]
+  }
+  // respaldo: alguna palabra de la glosa (>=3 letras, sin conectores)
+  const conectores = new Set(['los', 'las', 'una', 'unos', 'unas', 'del', 'que', 'por', 'para', 'pero', 'como', 'son', 'fue'])
+  const palabras = objetivo
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !conectores.has(fold(w)))
+    .sort((a, b) => b.length - a.length)
+  for (const palabra of palabras) {
+    const patron = palabra.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const m = new RegExp(patron, 'iu').exec(textoEs)
+    if (m) {
+      return [
+        { text: textoEs.slice(0, m.index), guia: false },
+        { text: m[0], guia: true },
+        { text: textoEs.slice(m.index + m[0].length), guia: false }
+      ]
+    }
+  }
+  return [{ text: textoEs, guia: false }]
+}
+
+/** Guia ES preferente: token del indice Strong con el mismo Strong# (posicion
+ *  exacta); respaldo: heuristico por glosa. */
+function partesGuiaDeVerso(
+  textoEs: string,
+  fichaToken: TokenInterlinear,
+  indiceToken: number,
+  tokensInterlineal: TokenInterlinear[],
+  toksStrong: LexisTokenPos[] | undefined
+): Array<{ text: string; guia: boolean }> {
+  const strong = fichaToken.strongs[0]?.toUpperCase()
+  if (strong && toksStrong?.length) {
+    // Identidad de OCURRENCIA: si el verso repite el Strong (p. ej. καινὸν/
+    // καινήν = G2537), la n-ésima aparición del interlineal corresponde a la
+    // n-ésima del índice Strong — no a la primera que aparezca.
+    const ordinal = tokensInterlineal
+      .slice(0, indiceToken)
+      .filter((t) => t.strongs[0]?.toUpperCase() === strong).length
+    const candidatos = toksStrong.filter((t) => t.strongs.includes(strong))
+    const elegido =
+      candidatos[ordinal] ??
+      candidatos.find((t) => fold(t.gloss) === fold(fichaToken.gloss)) ??
+      candidatos[0]
+    if (elegido && elegido.ini >= 0 && elegido.fin <= textoEs.length) {
+      return [
+        { text: textoEs.slice(0, elegido.ini), guia: false },
+        { text: textoEs.slice(elegido.ini, elegido.fin), guia: true },
+        { text: textoEs.slice(elegido.fin), guia: false }
+      ]
+    }
+  }
+  return partesGuiaES(textoEs, fichaToken.gloss)
+}
+
 export function LexisView() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const modules = useAppStore((s) => s.modules)
   const navBook = useAppStore((s) => s.navBook)
   const navChapter = useAppStore((s) => s.navChapter)
   const setNav = useAppStore((s) => s.setNav)
   const setView = useAppStore((s) => s.setView)
+  const targetLexis = useAppStore((s) => s.settings.translateLocale)
+  /* Regla Lexis: SOLO la columna española derecha traduce. El interlineal
+   * (griego/hebreo, glosas, rasgos) es dato verificado y jamás se toca. */
+  const traducirEs = targetLexis !== 'off' && targetLexis !== 'es'
 
   const currentBook = CANONICAL_BOOKS.find((b) => b.code === navBook) ?? CANONICAL_BOOKS[0]
   const esNT = currentBook.testament === 'NT'
@@ -120,24 +199,66 @@ export function LexisView() {
     () => modules.find((m) => m.category === 'Bible' && RE_BHS.test(m.name))?.name ?? '',
     [modules]
   )
-  const baseModule = useMemo(
-    () => modules.find((m) => m.category === 'Bible' && RE_STRONG_BIBLIA.test(m.name))?.name ?? '',
-    [modules]
+    const baseModule = useMemo(
+    () => {
+      /* la columna paralela sigue al idioma de PLATAFORMA: biblias nativas del
+       * idioma elegido (con Strong si existe); RV60-Strong queda como respaldo */
+      const candidatas = modules.filter((m) => m.category === 'Bible' && m.profile !== 'original')
+      const delIdioma = candidatas.filter((m) => (m.lang || '').toLowerCase().split(/[-_]/)[0] === locale)
+      const conStrong = delIdioma.find((m) => RE_STRONG_BIBLIA.test(m.name))
+      return (conStrong ?? delIdioma[0] ?? candidatas.find((m) => RE_STRONG_BIBLIA.test(m.name)))?.name ?? ''
+    },
+    [modules, locale]
   )
   const interlinealActivo = esNT ? interlinealNT : bhsModule
+  /** Griego acentuado (SBLGNT/WHNU/Tisch…) para restaurar diacríticos del visor. */
+  const moduloAcentuado = useMemo(() => moduloGriegoAcentuado(modules, esNT), [modules, esNT])
 
   const [tab, setTab] = useState<LexisTab>('visor')
 
   /* ===================== Visor interlineal ===================== */
   const [tokensPorVerso, setTokensPorVerso] = useState<Map<number, TokenInterlinear[]>>(new Map())
+  const [tokensStrongPorVerso, setTokensStrongPorVerso] = useState<Map<number, LexisTokenPos[]>>(new Map())
   const [textoPorVerso, setTextoPorVerso] = useState<Map<number, string>>(new Map())
   const [cargandoVersos, setCargandoVersos] = useState(false)
+
+  /* La columna derecha traduce por LOTE (1 llamada para el capítulo): los
+   * bloques TextoTraducido esperan el lote vía esperarLote en vez de
+   * disparar 20 peticiones individuales que queman la cuota de gtx. */
+    useEffect(() => {
+    if (!traducirEs || textoPorVerso.size === 0) return
+      /* el paralelo del visor es la biblia del idioma de plataforma: viaja
+       * con SU idioma real — si ya es el idioma destino, el lote la salta */
+      void traducirLoteMulti(
+      [...textoPorVerso.entries()].map(([, texto]) => ({
+        texto,
+        lang: modules.find((m) => m.name === baseModule)?.lang ?? 'es'
+      })),
+        targetLexis
+      )
+  }, [textoPorVerso, targetLexis, traducirEs, baseModule, modules])
+
   const [ficha, setFicha] = useState<Ficha | null>(null)
   const [strongDef, setStrongDef] = useState<string | null>(null)
+  const [strongDefHtml, setStrongDefHtml] = useState<string | null>(null)
+  /** Diccionario Strong ES de la biblioteca: la ficha prefiere la definicion en espanol. */
+  const dictStrongEs = useMemo(
+    () =>
+      modules.find(
+        (m) =>
+          (m.category === 'Dictionary' || m.category === 'Lexicon') &&
+          /strong/i.test(m.name) &&
+          /espa|espanol/i.test(m.name)
+      )?.name ?? '',
+    [modules]
+  )
+  const htmlTexto = (html: string): string =>
+    decodificarEntidades(html.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim()
 
   const cargarCapitulo = useCallback(async (): Promise<void> => {
     setCargandoVersos(true)
     setTokensPorVerso(new Map())
+    setTokensStrongPorVerso(new Map())
     setTextoPorVerso(new Map())
     setFicha(null)
     try {
@@ -159,7 +280,34 @@ export function LexisView() {
     } finally {
       setCargandoVersos(false)
     }
-  }, [esNT, interlinealActivo, baseModule, navBook, navChapter])
+    // Guia ES (posiciones exactas del indice Strong): NUNCA rompe el visor;
+    // si falla, la guia cae al heuristico por glosa.
+    api.lexis
+      .tokens({ book: navBook, chapter: navChapter })
+      .then((fuertes) => {
+        const mapaFuertes = new Map<number, LexisTokenPos[]>()
+        for (const verso of fuertes) mapaFuertes.set(verso.verse, verso.toks)
+        setTokensStrongPorVerso(mapaFuertes)
+      })
+      .catch(() => setTokensStrongPorVerso(new Map()))
+    // Diacríticos griegos (no-fatal): el interlineal trae la forma SIN acentos
+    // y se restaura contra un módulo griego acentuado de la biblioteca.
+    if (interlinealActivo && moduloAcentuado) {
+      try {
+        const acentuados = await api.bible.chapter({ module: moduloAcentuado, book: navBook, chapter: navChapter })
+        setTokensPorVerso((prev) => {
+          const mapa = new Map(prev)
+          for (const verso of acentuados) {
+            const tokens = mapa.get(verso.verse)
+            if (tokens) acentuarTokens(tokens, verso.text)
+          }
+          return mapa
+        })
+      } catch {
+        // sin módulo acentuado legible: la forma queda como viene
+      }
+    }
+  }, [esNT, interlinealActivo, baseModule, moduloAcentuado, navBook, navChapter])
 
   useEffect(() => {
     if (tab === 'visor') void cargarCapitulo()
@@ -168,14 +316,25 @@ export function LexisView() {
   const abrirFicha = (token: TokenInterlinear, verse: number, tokenIndex: number): void => {
     setFicha({ token, book: navBook, chapter: navChapter, verse, tokenIndex })
     const strong = token.strongs[0]
+    setStrongDef(null)
+    setStrongDefHtml(null)
     if (strong) {
-      setStrongDef(null)
-      api.dict
-        .strongs(strong)
-        .then((entry) => setStrongDef(entry?.definition ?? null))
-        .catch(() => setStrongDef(null))
-    } else {
-      setStrongDef(null)
+      // Preferencia: Diccionario Strong ES de la biblioteca (definicion en
+      // espanol); respaldo: Strong de SWORD (ingles).
+      const pedirEs = dictStrongEs
+        ? api.dict.lookup({ module: dictStrongEs, key: strong }).catch(() => null)
+        : Promise.resolve(null)
+      void pedirEs.then((html) => {
+        if (html) {
+          setStrongDefHtml(html)
+          setStrongDef(htmlTexto(html))
+          return
+        }
+        api.dict
+          .strongs(strong)
+          .then((entry) => setStrongDef(entry?.definition ?? null))
+          .catch(() => setStrongDef(null))
+      })
     }
   }
 
@@ -202,6 +361,7 @@ export function LexisView() {
   const [libroFiltro, setLibroFiltro] = useState('')
   const [editando, setEditando] = useState<number | null>(null)
   const [resultados, setResultados] = useState<LexisVerso[] | null>(null)
+  const [textoParalelo, setTextoParalelo] = useState<Map<string, string>>(new Map())
   const [total, setTotal] = useState(0)
   const [truncado, setTruncado] = useState(false)
   const [ms, setMs] = useState(0)
@@ -247,13 +407,42 @@ export function LexisView() {
               const tokens = esNT ? parseInterlinearNA(verso.text) : parseInterlinearBHS(verso.text)
               if (!interlinearVacio(tokens)) mapa.set(`${book}:${cap}:${verso.verse}`, tokens)
             }
+            if (esNT && moduloAcentuado) {
+              try {
+                const acentuados = await api.bible.chapter({ module: moduloAcentuado, book, chapter: Number(cap) })
+                for (const verso of acentuados) {
+                  const tokens = mapa.get(`${book}:${cap}:${verso.verse}`)
+                  if (tokens) acentuarTokens(tokens, verso.text)
+                }
+              } catch {
+                // sin acentos para este capitulo: la forma queda como viene
+              }
+            }
           } catch {
-            // capítulo sin interlineal: la columna original queda vacía
+            // cap�tulo sin interlineal: la columna original queda vac�a
           }
         }
         setOrigCargando(false)
       }
       setOriginales(mapa)
+      // paralelo en el idioma de PLATAFORMA: el texto del verso viene de la
+      // biblia base del idioma elegido (no del ES fijado en el indice);
+      // sin datos por verso, el render cae al texto del indice
+      if (baseModule) {
+        const paralelo = new Map<string, string>()
+        for (const par of [...pares].slice(0, 60)) {
+          const [book, cap] = par.split(':')
+          try {
+            const capitulos = await api.bible.chapter({ module: baseModule, book, chapter: Number(cap) })
+            for (const verso of capitulos) {
+              paralelo.set(`${book}:${cap}:${verso.verse}`, limpiarTextoBase(verso.text))
+            }
+          } catch {
+            // capitulo sin texto nativo: la columna cae al texto del indice
+          }
+        }
+        setTextoParalelo(paralelo)
+      }
     } catch {
       setResultados([])
       setTotal(0)
@@ -297,6 +486,17 @@ export function LexisView() {
   }
 
   const librosRango = alcance === 'todo' ? CANONICAL_BOOKS : booksByTestament(alcance === 'AT' ? 'OT' : 'NT')
+
+  /** Fragmento ES que la guia esta marcando (transparencia en la ficha:
+   *  la glosa del interlineal y la palabra RV60 pueden diferir). */
+  const fragmentoGuia = (() => {
+    if (!ficha) return null
+    const textoEs = textoPorVerso.get(ficha.verse)
+    const tokens = tokensPorVerso.get(ficha.verse) ?? []
+    if (!textoEs || !tokens.length) return null
+    const partes = partesGuiaDeVerso(textoEs, ficha.token, ficha.tokenIndex, tokens, tokensStrongPorVerso.get(ficha.verse))
+    return partes.find((p) => p.guia)?.text ?? null
+  })()
 
   /* Palabra: hot si cumple un término positivo; lukewarm si comparte Strong# con un hot. */
   const climaDeToken = (token: TokenInterlinear, verso: LexisVerso | null): 'hot' | 'lukewarm' | '' => {
@@ -396,7 +596,17 @@ export function LexisView() {
                             ))}
                           </div>
                           <div className="lexis-col-es">
-                            <sup className="verse-num">{verse}</sup> {textoEs}
+                            <sup className="verse-num">{verse}</sup>{' '}
+                            {traducirEs ? (
+                              <TextoTraducido plain={textoEs} lang="es" />
+                            ) : (
+                              (ficha?.verse === verse
+                                ? partesGuiaDeVerso(textoEs, ficha.token, ficha.tokenIndex, tokens, tokensStrongPorVerso.get(verse))
+                                : [{ text: textoEs, guia: false }]
+                              ).map((p, j) =>
+                                p.guia ? <mark key={j} className="lexis-es-guia">{p.text}</mark> : p.text
+                              )
+                            )}
                           </div>
                         </div>
                       ) : (
@@ -442,6 +652,12 @@ export function LexisView() {
                     <dt>{t('lexis.glosa')}</dt>
                     <dd>{ficha.token.gloss || '—'}</dd>
                   </div>
+                  {fragmentoGuia && (
+                    <div className="lexis-campo">
+                      <dt>{t('lexis.rv60')}</dt>
+                      <dd>«{fragmentoGuia}»</dd>
+                    </div>
+                  )}
                   {ficha.token.strongs[0] && (
                     <div className="lexis-campo">
                       <dt>{t('lexis.strong')}</dt>
@@ -467,7 +683,12 @@ export function LexisView() {
                 {strongDef && (
                   <div className="lexis-strong-def">
                     <h4>{t('lexis.strong')}</h4>
-                    <p>{strongDef}</p>
+                    <TextoTraducido
+                      html={strongDefHtml ?? undefined}
+                      plain={strongDef}
+                      lang="en"
+                      className="lexis-strong-html"
+                    />
                   </div>
                 )}
                 {ficha.token.strongs[0]?.startsWith('G') && strongDef && (
@@ -679,7 +900,15 @@ export function LexisView() {
                             <span className="lexis-orig-cargando">—</span>
                           )}
                         </div>
-                        <div className="lexis-col-es">{v.partes.map((p) => p.text).join(' ')}</div>
+                        <div className="lexis-col-es">
+                            {(() => {
+                              const nativo = textoParalelo.get(`${v.book}:${v.chapter}:${v.verse}`)
+                              if (nativo) return nativo
+                              return v.partes.map((p, j) =>
+                                p.hot ? <mark key={j} className="lexis-es-hot">{p.text}</mark> : p.text
+                              )
+                            })()}
+                          </div>
                       </div>
                       <div className="lexis-resultado-glosas">
                         {v.glosas.map((g, j) => (

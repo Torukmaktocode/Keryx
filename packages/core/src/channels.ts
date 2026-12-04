@@ -37,6 +37,7 @@ export const IPC = {
 
   lexisSearch: 'lexis:search',
   lexisCollocations: 'lexis:collocations',
+  lexisTokens: 'lexis:tokens',
 
   documentsList: 'documents:list',
   documentsGet: 'documents:get',
@@ -57,6 +58,7 @@ export const IPC = {
   translateLenguas: 'translate:lenguas',
   translateGlosario: 'translate:glosario',
   modelosEstado: 'translate:modelos-estado',
+  idiomasGtx: 'translate:idiomas-gtx',
 
   aiChat: 'ai:chat',
   aiStatus: 'ai:status',

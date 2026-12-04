@@ -1,4 +1,4 @@
-﻿import {
+import {
   useCallback,
   useEffect,
   useMemo,
@@ -32,6 +32,7 @@ import { ExegesisCard } from '../components/ExegesisCard'
 import { TextoTraducido } from '../components/TextoTraducido'
 import { TituloTraducido } from '../components/TituloTraducido'
 import { plainText, precalentarOtrosIdiomas, traducirLoteMulti } from '../lib/traductor'
+import { conPrioridadIdioma, idiomaModulo } from '../lib/modules'
 import { PassageGuide } from '../components/PassageGuide'
 import { applyTemplate, normalizedWidths, resizePanes, resetPanePair, PANE_LABELS } from '../lib/studyLayout'
 import { extractStrongs, wordUnderClick } from '../lib/palabraClic'
@@ -79,13 +80,24 @@ function BookBody({ module: name }: { module: string }) {
     }
   }
 
-  const open = async (topic: string): Promise<void> => {
-    setCurrent(topic)
-    api.dict
-      .lookup({ module: name, key: topic })
-      .then(setText)
-      .catch(() => setText(null))
-  }
+    const open = async (topic: string): Promise<void> => {
+      setCurrent(topic)
+      api.dict
+        .lookup({ module: name, key: topic })
+        .then((entry) => {
+          setText(entry)
+          // precarga del bloque en el daemon por lote: respuesta instantanea
+          // del hook por cache en vez de llamada individual tras el timeout
+          if (entry) {
+            void traducirLoteMulti(
+              [{ texto: entry, lang: moduleLang(name) }],
+              useAppStore.getState().settings.translateLocale,
+              { silencioso: true }
+            )
+          }
+        })
+        .catch(() => setText(null))
+    }
 
   return (
     <div className="pane-book">
@@ -112,7 +124,7 @@ function BookBody({ module: name }: { module: string }) {
                 setCurrent('')
               }}
             >
-              ‹ {t('common.back')}
+              � {t('common.back')}
             </button>
             <span>{current}</span>
           </div>
@@ -170,23 +182,56 @@ export function StudyView() {
         languageRank(a.lang ?? '') - languageRank(b.lang ?? '') ||
         a.name.localeCompare(b.name)
     )
+  /* prioridad de idioma de plataforma: los m�dulos del idioma elegido
+   * (biblias, comentarios, diccionarios nativos) arriba de todo */
+  const prioridad = <T extends SwordModule>(list: T[]): T[] => conPrioridadIdioma(list, locale)
 
   const bibleModules = useMemo(
-    () => sortBibles(modules.filter((m) => m.category === 'Bible')),
-    [modules, priorities]
+    () => prioridad(sortBibles(modules.filter((m) => m.category === 'Bible'))),
+    [modules, priorities, locale]
   )
   const commentaryOptions = useMemo(
-    () => sortBy(modules.filter((m) => m.category === 'Commentary')),
-    [modules, priorities]
+    () => prioridad(sortBy(modules.filter((m) => m.category === 'Commentary'))),
+    [modules, priorities, locale]
   )
   const dictModules = useMemo(
-    () => sortBy(modules.filter((m) => m.category === 'Lexicon' || m.category === 'Dictionary')),
-    [modules, priorities]
+    () => prioridad(sortBy(modules.filter((m) => m.category === 'Lexicon' || m.category === 'Dictionary'))),
+    [modules, priorities, locale]
   )
   const bookModules = useMemo(
-    () => sortBy(modules.filter((m) => m.category === 'GenBook')),
-    [modules, priorities]
+    () => prioridad(sortBy(modules.filter((m) => m.category === 'GenBook'))),
+    [modules, priorities, locale]
   )
+
+  /* idioma de plataforma: al cambiar, cada panel salta a un módulo EN ESE
+   * idioma (nativo, sin traducción). Solo reacciona al cambio de idioma:
+   * la elección manual del usuario en otro idioma se respeta. */
+  const localeAnterior = useRef<string | null>(null)
+  useEffect(() => {
+    if (localeAnterior.current === locale) return
+    localeAnterior.current = locale
+    const cambia = (actual: string | undefined, lista: SwordModule[]): string | null => {
+      const mod = actual ? modulesByName.get(actual) : undefined
+      if (mod && idiomaModulo(mod) === locale) return null
+      const nueva = lista.find((m) => idiomaModulo(m) === locale)
+      return nueva && nueva.name !== actual ? nueva.name : null
+    }
+    const bible = cambia(study.modules.bible, bibleModules)
+    const commentary = cambia(study.modules.commentary, commentaryOptions)
+    const dictionary = cambia(study.modules.dictionary, dictModules)
+    const book = cambia(study.modules.book, bookModules)
+    if (bible || commentary || dictionary || book) {
+      updateStudy({
+        modules: {
+          ...study.modules,
+          ...(bible ? { bible } : {}),
+          ...(commentary ? { commentary } : {}),
+          ...(dictionary ? { dictionary } : {}),
+          ...(book ? { book } : {})
+        }
+      })
+    }
+  })
   const optionsFor = (kind: StudyPaneKind): SwordModule[] =>
     kind === 'bible'
       ? bibleModules
@@ -237,9 +282,13 @@ export function StudyView() {
       lang: modulesByName.get(study.modules.bible ?? '')?.lang,
       ref: { code: currentBook.code, cap: verse.chapter, ver: verse.verse }
     }))
-    void traducirLoteMulti(items, translateLocale).then(() =>
-      precalentarOtrosIdiomas(items, translateLocale)
-    )
+    void traducirLoteMulti(items, translateLocale).then(() => {
+      /* Precalentado de 6 idiomas solo con motor local: en nube quema la
+       * cuota de gtx y provoca el 429 que deja columnas sin traducir. */
+      if ((useAppStore.getState().settings.translateMotor ?? 'neural') !== 'nube') {
+        precalentarOtrosIdiomas(items, translateLocale)
+      }
+    })
   }, [translateLocale, verses, modulesByName, study.modules.bible, currentBook.code])
   const bibleModule =
     study.modules.bible && bibleModules.some((m) => m.name === study.modules.bible)
@@ -450,9 +499,18 @@ export function StudyView() {
       // resuelve usando el/los modulos Strong de la biblioteca (igual que e-Sword).
       if (!entry && /^[GH]0?\d{1,5}(\w)?$/i.test(key.replace(/\s/g, ''))) {
         const strongs = await api.dict.strongs(key.replace(/\s/g, '').toUpperCase())
-        if (strongs) entry = `<p><b>${strongs.key}</b> — ${strongs.definition}</p>`
+        if (strongs) entry = `<p><b>${strongs.key}</b> � ${strongs.definition}</p>`
       }
-      setDictResult(entry ?? '—')
+      setDictResult(entry ?? '�')
+      // precarga de la entrada en el daemon por lote: el hook del bloque
+      // responde por cache sin timeout ni llamadas individuales en competencia
+      if (entry) {
+        void traducirLoteMulti(
+          [{ texto: entry, lang: modulesByName.get(dictModule ?? '')?.lang }],
+          translateLocale,
+          { silencioso: true }
+        )
+      }
     } catch (error) {
       setDictResult(error instanceof Error ? error.message : t('common.error'))
     } finally {
@@ -466,7 +524,7 @@ export function StudyView() {
     if (dictModule && lastDictKey.current) void lookup(lastDictKey.current)
   }, [dictModule])
 
-  // cita anclada desde Asistente/Presentaciones: módulo + entrada
+  // cita anclada desde Asistente/Presentaciones: m�dulo + entrada
   useEffect(() => {
     if (!studyTarget) return
     const target = studyTarget
@@ -489,7 +547,7 @@ export function StudyView() {
   const lookupSelection = (): void => {
     const selected = window.getSelection()?.toString().trim()
     if (!selected || selected.length > 40) return
-    void lookup(selected.replace(/[.,;:!?¡¿"«»()[\]]+$/g, ''))
+    void lookup(selected.replace(/[.,;:!?��"��()[\]]+$/g, ''))
   }
 
   /** Flash sutil sobre el elemento consultado: la palabra/Strong# responde al clic. */
@@ -521,7 +579,7 @@ export function StudyView() {
     }
     // clic sobre una palabra del texto: la busca en el diccionario activo
     const word = wordUnderClick(event)
-    if (word && word.length >= 2 && /[A-Za-zÀ-ÿ]/.test(word)) {
+    if (word && word.length >= 2 && /[A-Za-z�-�]/.test(word)) {
       pulse(target.closest('.verse')?.querySelector(`[data-word]`) ?? target)
       void lookup(word)
       setExegesis(null)
@@ -553,7 +611,7 @@ export function StudyView() {
     const commentaryText = entry?.text ? stripTags(entry.text) : ''
     const parts = [`## ${bookName(currentBook, locale)} ${chapter}:${selectedVerse}`, '', `> ${plain}`]
     if (commentaryText) {
-      parts.push('', `**${t('study.commentary')} — ${commentaryModule}**`, '', commentaryText)
+      parts.push('', `**${t('study.commentary')} � ${commentaryModule}**`, '', commentaryText)
     }
     void sendToWriting(parts.join('\n'), `${bookName(currentBook, locale)} ${chapter}`)
   }
@@ -640,14 +698,14 @@ export function StudyView() {
             <div className="bdag-flyout">
               <div className="bdag-flyout-head">
                 <span className="bdag-flyout-title">
-                  {exegesis.code} · {t('study.exegesis')}
+                  {exegesis.code} � {t('study.exegesis')}
                 </span>
                 <button
                   className="btn small ghost"
                   title={t('common.close')}
                   onClick={() => setExegesis(null)}
                 >
-                  ✕
+                  ?
                 </button>
               </div>
               <ExegesisCard
@@ -658,7 +716,7 @@ export function StudyView() {
                 onOpenRef={(refBook, refChapter, refVerse) => {
                   void setNav(refBook, refChapter, refVerse)
                 }}
-                onSend={(md) => void sendToWriting(md, `Exégesis ${exegesis.code}`)}
+                onSend={(md) => void sendToWriting(md, `Ex�gesis ${exegesis.code}`)}
               />
             </div>
           )}
@@ -684,7 +742,7 @@ export function StudyView() {
     )
   }
 
-  const shortName = (name: string): string => name.length > 26 ? `${name.slice(0, 24)}…` : name
+  const shortName = (name: string): string => name.length > 26 ? `${name.slice(0, 24)}�` : name
 
   const coverageStrip = (
     <div className="coverage-strip">
@@ -696,10 +754,10 @@ export function StudyView() {
           <div className="coverage-chips">
             {coverage.map((item) => (
               <button
-                key={item.module}
+                key={`${item.module}-${item.hits}`}
                 className={`coverage-chip ${commentaryModule === item.module ? 'active' : ''}`}
                 aria-pressed={commentaryModule === item.module}
-                title={`${item.module} — ${item.hits} ${item.hits === 1 ? 'verso' : 'versos'}`}
+                title={`${item.module} � ${item.hits} ${item.hits === 1 ? 'verso' : 'versos'}`}
                 onClick={() => setPaneModule('commentary', item.module)}
               >
                 <TituloTraducido text={shortName(item.module)} lang={modulesByName.get(item.module)?.lang} />
@@ -717,7 +775,7 @@ export function StudyView() {
           <div className="coverage-chips">
             {dictCoverage.map((item) => (
               <button
-                key={item.module}
+                key={`${item.module}-${item.hits}`}
                 className={`coverage-chip dict ${dictModule === item.module ? 'active' : ''}`}
                 aria-pressed={dictModule === item.module}
                 title={item.module}
@@ -780,10 +838,10 @@ export function StudyView() {
           onKeyDown={(e) => e.key === 'Enter' && jump()}
         />
         <button className="btn small ghost" onClick={() => goChapter(-1)} title={t('study.prevChapter')}>
-          ‹
+          �
         </button>
         <button className="btn small ghost" onClick={() => goChapter(1)} title={t('study.nextChapter')}>
-          ›
+          �
         </button>
         <button className="btn primary small" onClick={() => void sendPassage()}>
           {t('study.sendToEditor')}
@@ -807,6 +865,10 @@ export function StudyView() {
         {tab === 'hermeneutics' ? (
           <HermeneuticPanel
             reference={`${bookName(currentBook, locale)} ${chapter}:${selectedVerse}`}
+            book={book}
+            chapter={chapter}
+            verse={selectedVerse}
+            coverage={coverage}
           />
         ) : tab === 'guia' ? (
           <PassageGuide

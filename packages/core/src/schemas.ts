@@ -34,6 +34,7 @@ export const searchRequestSchema = z.object({
   scope: z.enum(['all', 'ot', 'nt']).optional(),
   caseSensitive: z.boolean().optional(),
   wholeWord: z.boolean().optional(),
+  phrase: z.boolean().optional(),
   modules: z.array(z.string()).optional(),
   limit: z.number().int().positive().optional()
 })
@@ -184,8 +185,12 @@ export const settingsPatchSchema = z.object({
     .optional(),
   deepSermon: z.boolean().optional(),
   translateLocale: z
-    .enum(['off', 'es', 'en', 'pt', 'it', 'fr', 'de', 'zh', 'qu', 'gn', 'arn', 'ay', 'bn', 'nah', 'yua'])
+    .string()
+    .max(10)
+    .regex(/^(off|[a-z]{2,3}(-[a-z]{2,8})?)$/, 'código de idioma inválido')
     .optional(),
+  translateMotor: z.enum(['neural', 'nube']).optional(),
+  translateWorkerUrl: z.string().max(300).optional(),
   study: studyLayoutSchema.optional(),
   templates: templatesSettingsSchema.optional()
 })
@@ -357,9 +362,15 @@ export const lexisCollocationsSchema = z.object({
   limite: z.number().int().positive().max(60).optional()
 })
 
+export const lexisTokensSchema = z.object({
+  book: z.string().min(1).max(8),
+  chapter: z.number().int().positive()
+})
+
 export type DictLookupInput = z.infer<typeof dictLookupSchema>
 export type LexisSearchInput = z.infer<typeof lexisSearchSchema>
 export type LexisCollocationsInput = z.infer<typeof lexisCollocationsSchema>
+export type LexisTokensInput = z.infer<typeof lexisTokensSchema>
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>
 export type AiChatInput = z.infer<typeof aiChatSchema>
 export type FullscreenInput = z.infer<typeof fullscreenSchema>

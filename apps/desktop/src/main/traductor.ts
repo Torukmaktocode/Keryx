@@ -1,5 +1,5 @@
-﻿/**
- * Sub-agente de traducciÃ³n en el main process: mantiene vivo un daemon
+/**
+ * Sub-agente de traducci????n en el main process: mantiene vivo un daemon
  * Python (scripts/traductor_daemon.py) con Argos Translate (redes neuronales
  * offline, 0 tokens). Habla JSON-lines por stdin/stdout y expone canales IPC
  * tipados. Los paquetes de idioma se descargan UNA vez a userData; luego
@@ -16,6 +16,7 @@ import { pipeline } from 'node:stream/promises'
 import { Readable } from 'node:stream'
 import { DatabaseSync } from 'node:sqlite'
 import { analizarCorpus } from './analizar_lengua'
+import { configurarNube, modoNube, traducirNube, traducirNubeLote } from './traductor-cloud'
 import {
   IPC,
   glosarioRequestSchema,
@@ -54,9 +55,40 @@ function daemonPath(): string {
 
 let congeladoFallido = false
 
+/** true si este instalador trae motor neural (daemon/modelos). El build
+ * liviano (Mac siempre; Windows con KERYX_LIVIANO=1) no los empaqueta: la
+ * traduccion va por nube siempre, aunque el toggle diga Neural — sin esa
+ * guarda el arranque intentaria instalar Python portatil + torch (~2 GB)
+ * justo en la maquina debil. La verdad del dato es el disco: se revisa que
+ * el script del daemon exista en resources, sin atajos por plataforma. */
+export function hayMotorLocal(): boolean {
+  if (!app.isPackaged) return true
+  if (daemonCongelado()) return true
+  return existsSync(join(process.resourcesPath, 'scripts', 'traductor_daemon.py'))
+}
+
+function usaNube(): boolean {
+  return modoNube() || !hayMotorLocal()
+}
+
+/* Idiomas del cat??logo gtx ("M??s idiomas") que ni los mayores ni las lenguas
+ * nativas cubren: el daemon local no los trae, as?? que rutean por nube
+ * directamente ??? sin lanzar Python ni descargar nada en el primer uso. */
+const IDIOMAS_MAYORES = new Set(['es', 'en', 'pt', 'it', 'fr', 'de', 'zh'])
+const IDIOMAS_NATIVOS = new Set(['qu', 'gn', 'arn', 'ay', 'bn'])
+
+function esIdiomaGtx(target: string): boolean {
+  const t = (target ?? '').toLowerCase()
+  return Boolean(t) && t !== 'off' && t !== 'es' && !IDIOMAS_MAYORES.has(t) && !IDIOMAS_NATIVOS.has(t)
+}
+
+function usaNubePara(target: string): boolean {
+  return usaNube() || esIdiomaGtx(target)
+}
+
 /** Binario congelado con PyInstaller (empaquetado en extraResources/daemon):
- * no exige Python en la máquina del usuario. Null en dev o si el binario
- * ya demostró no arrancar (DMG x64 con binario arm64, p. ej.). */
+ * no exige Python en la m??quina del usuario. Null en dev o si el binario
+ * ya demostr?? no arrancar (DMG x64 con binario arm64, p. ej.). */
 function daemonCongelado(): string | null {
   if (!app.isPackaged || congeladoFallido) return null
   const nombre = process.platform === 'win32' ? 'keryx-daemon.exe' : 'keryx-daemon'
@@ -106,9 +138,9 @@ async function asegurarPip(python: string): Promise<void> {
   })
 }
 
-/** pip instalador con escalera: sin flag â†’ --break-system-packages (pip de
+/** pip instalador con escalera: sin flag ???????? --break-system-packages (pip de
  * Homebrew, PEP 668), si "--user" se niega cae a "--break-system-packages"
- * solo. Devuelve true si pip terminÃ³ bien (o ya estaba instalado). */
+ * solo. Devuelve true si pip termin???? bien (o ya estaba instalado). */
 async function pipInstalar(): Promise<boolean> {
   const python = pythonBin()
   if (!python) return false
@@ -118,7 +150,7 @@ async function pipInstalar(): Promise<boolean> {
    * ctranslate2 4.4.0 (wheels macosx_11_0) y numpy 1.26 (el torch de PyPI
    * esta compilado contra NumPy 1.x: con NumPy 2.x el puente muere con
    * "_ARRAY_API not found" y NINGUNA traduccion sale aunque el motor
-   * cargue — verificado en el Mac Intel Big Sur 11.7 del dia 34). */
+   * cargue ??? verificado en el Mac Intel Big Sur 11.7 del dia 34). */
   const pins =
     process.platform === 'darwin'
       ? ['sentencepiece==0.2.0', 'torch==2.2.2', 'ctranslate2==4.4.0', 'numpy==1.26.4']
@@ -147,7 +179,7 @@ async function pipInstalar(): Promise<boolean> {
 }
 
 /** Instala argostranslate UNA vez (marca en userData). Sin red o sin pip
- * queda en log y se reintenta al proximo arranque â€” el daemon sigue vivo. */
+ * queda en log y se reintenta al proximo arranque ???????? el daemon sigue vivo. */
 function prepararPaquetes(): void {
   const dir = userDataDir()
   if (instalandoPaquetes || existsSync(join(dir, '.paquetes-ok'))) return
@@ -192,6 +224,10 @@ function launchDaemon(): Promise<void> {
       motorCongelado = Boolean(congelado)
       child = proc
       buffer = ''
+      /* EPIPE: si el hijo muere, escribir su stdin crashea el main con el
+       * dialogo "A JavaScript error occurred". El error queda contenido: el
+       * pending se rechaza y la escalera de respaldo (nube) toma el turno. */
+      proc.stdin?.on('error', () => undefined)
       console.log('[traductor] daemon lanzado:', proc.spawnargs.join(' '))
       if (!congelado) prepararPaquetes()
       proc.stdout?.setEncoding('utf8')
@@ -214,16 +250,16 @@ function launchDaemon(): Promise<void> {
         console.log('[traductor-daemon] ', chunk.trimEnd().slice(0, 300))
       })
       proc.on('exit', (code) => {
-        console.log('[traductor] daemon saliÃ³ con cÃ³digo', code)
+        console.log('[traductor] daemon sali???? con c????digo', code)
         child = null
         launching = null
         for (const [, entry] of pending) {
           clearTimeout(entry.timer)
-          entry.reject(new Error('El motor de traducciÃ³n se detuvo'))
+          entry.reject(new Error('El motor de traducci????n se detuvo'))
         }
         pending.clear()
         /* Watchdog: si el daemon muere en vuelo (OOM, crash de python) la
-         * traduccion no queda muerta hasta reiniciar la app â€” se relanza en
+         * traduccion no queda muerta hasta reiniciar la app ???????? se relanza en
          * 2 s mientras la ventana siga abierta. */
         if (!quitting) {
           setTimeout(() => {
@@ -248,7 +284,7 @@ function launchDaemon(): Promise<void> {
         }
         reject(error)
       })
-      // El daemon arranca en vivo aunque no haya paquetes aÃºn.
+      // El daemon arranca en vivo aunque no haya paquetes a????n.
       setTimeout(() => resolve(), 300)
     } catch (error) {
       launching = null
@@ -278,7 +314,7 @@ function handleLine(line: string): void {
      *    /usr/lib/libc++.1.dylib"
      *  - numpy/torch: "Importing the numpy C-extensions failed" y
      *    "name '_C' is not defined"
-     * El binario arranca pero NINGUNA op sirve — se descarta el congelado y
+     * El binario arranca pero NINGUNA op sirve ??? se descarta el congelado y
      * el watchdog relanza con el Python portatil (sentencepiece fijado 0.2.0). */
     if (
       motorCongelado &&
@@ -290,7 +326,7 @@ function handleLine(line: string): void {
       child?.kill()
       return
     }
-    entry.reject(new Error(String(message.error ?? 'Error de traducciÃ³n')))
+    entry.reject(new Error(String(message.error ?? 'Error de traducci????n')))
     return
   }
   entry.resolve(message)
@@ -298,24 +334,52 @@ function handleLine(line: string): void {
 
 async function request<T>(payload: Record<string, unknown>, timeoutMs = 60_000): Promise<T> {
   await launchDaemon()
-  if (!child || !child.stdin?.writable) throw new Error('El motor de traducciÃ³n no estÃ¡ disponible')
+  if (!child || !child.stdin?.writable) throw new Error('El motor de traducci????n no est???? disponible')
   const id = nextId++
   console.log(`[traductor] -> ${JSON.stringify(payload).slice(0, 160)}`)
   const message = JSON.stringify({ id, ...payload })
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
       pending.delete(id)
-      reject(new Error('Tiempo agotado en la traducciÃ³n'))
+      reject(new Error('Tiempo agotado en la traducci????n'))
     }, timeoutMs)
     pending.set(id, { resolve: resolve as (value: unknown) => void, reject, timer })
-    child?.stdin?.write(`${message}\n`)
+    try {
+      child?.stdin?.write(`${message}\n`)
+    } catch {
+      pending.delete(id)
+      clearTimeout(timer)
+      reject(new Error('El motor de traducción no acepta escritura'))
+    }
   })
 }
 
+/** true si la cadena nube responde (sondeo gtx barato, cacheado 5 min):
+ * evita el falso "Traducción no disponible" cuando el daemon local cae
+ * pero la nube funciona. */
+let nubeVerificadaHasta = 0
+async function nubeAlcanzable(): Promise<boolean> {
+  if (Date.now() < nubeVerificadaHasta) return true
+  try {
+    const r = await fetch(
+      'https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&sl=es&tl=en&q=Keryx',
+      { signal: AbortSignal.timeout(4_000) }
+    )
+    if (r.ok) {
+      nubeVerificadaHasta = Date.now() + 5 * 60_000
+      return true
+    }
+  } catch {
+    // sin red: el estado honesto es no disponible
+  }
+  return false
+}
+
 export async function translateStatus(target?: string): Promise<TranslateStatusResult> {
+  if (usaNubePara(target ?? '')) return { available: true, pairs: [] }
   try {
     await launchDaemon()
-    if (!child) return { available: false, pairs: [] }
+    if (!child) return { available: (await nubeAlcanzable()) ? true : false, pairs: [] }
     const reply = await request<{ pairs: string[] }>({ op: 'pairs' }, 30_000)
     if (target && target !== 'es' && target !== 'off') void precalentarPar(target)
     return { available: true, pairs: reply.pairs ?? [] }
@@ -324,6 +388,7 @@ export async function translateStatus(target?: string): Promise<TranslateStatusR
       '[traductor] status fallo:',
       error instanceof Error ? error.message : String(error)
     )
+    if (await nubeAlcanzable()) return { available: true, pairs: [] }
     return { available: false, pairs: [] }
   }
 }
@@ -332,6 +397,16 @@ export async function translateStatus(target?: string): Promise<TranslateStatusR
 export async function precalentarPar(target: string): Promise<void> {
   const fuente = 'es'
   if (!target || fuente === target || target === 'off') return
+  if (usaNubePara(target)) {
+    /* Precalentado cloud: una sonda m??nima llena la cache; jam??s descarga
+     * modelos (la gracia del modo nube es no cargar nada pesado). */
+    try {
+      await traducirNube(fuente, target, 'Keryx.')
+    } catch {
+      // sin red o sin cuota: el primer uso real lo reintentar??
+    }
+    return
+  }
   if (ES_DIALECTO.has(target)) {
     // Lenguas nativas: modelos CTranslate2 propios; se descargan una vez.
     try {
@@ -393,43 +468,43 @@ const REGISTRO_LENGUAS: LenguaRegistro[] = [
     code: 'arn',
     nombre: 'Mapudungun',
     familia: 'lengua aislada (Chile, Argentina)',
-    alfabeto: 'a ch d e f g i k l m n Ã± ng p r s t tr u w y Ã¼ z',
+    alfabeto: 'a ch d e f g i k l m n ???? ng p r s t tr u w y ???? z',
     corpusDb: 'arn'
   },
   {
     code: 'gn',
-    nombre: 'GuaranÃ­',
-    familia: 'TupÃ­-GuaranÃ­ (Paraguay, Bolivia, Argentina)',
-    alfabeto: "a Ã£ e áº½ g gÌƒ i Ä© j k l mb n nd ng nt Ã± o Ãµ p r rr s t u Å© y á»¹ '",
+    nombre: 'Guaran????',
+    familia: 'Tup????-Guaran???? (Paraguay, Bolivia, Argentina)',
+    alfabeto: "a ???? e ?????? g g???? i ???? j k l mb n nd ng nt ???? o ???? p r rr s t u ???? y ?????? '",
     corpusDb: 'gn'
   },
   {
     code: 'qu',
     nombre: 'Quechua',
-    familia: 'Quechua (PerÃº, Bolivia, Ecuador)',
-    alfabeto: "a ch chh ch' i j k kh k' l ll m n Ã± p ph p' q qh q' r s t th t' u w y",
+    familia: 'Quechua (Per????, Bolivia, Ecuador)',
+    alfabeto: "a ch chh ch' i j k kh k' l ll m n ???? p ph p' q qh q' r s t th t' u w y",
     corpusDb: 'quy'
   },
   {
     code: 'ay',
     nombre: 'Aymara',
-    familia: 'Aymara (Bolivia, PerÃº, Chile)',
-    alfabeto: "a ch chh ch' i ij j k kh k' l ll m n Ã± p ph p' q qh q' r s t th t' u w x y",
+    familia: 'Aymara (Bolivia, Per????, Chile)',
+    alfabeto: "a ch chh ch' i ij j k kh k' l ll m n ???? p ph p' q qh q' r s t th t' u w x y",
     corpusDb: 'ayr'
   },
   {
     code: 'bn',
-    nombre: 'BengalÃ­',
+    nombre: 'Bengal????',
     familia: 'Indoaria (Bangladesh, India)',
     alfabeto:
-      'à¦… à¦† à¦‡ à¦ˆ à¦‰ à¦Š à¦‹ à¦ à¦ à¦“ à¦” à¦• à¦– à¦— à¦˜ à¦™ à¦š à¦› à¦œ à¦ à¦ž à¦Ÿ à¦  à¦¡ à¦¢ à¦£ à¦¤ à¦¥ à¦¦ à¦§ à¦¨ à¦ª à¦« à¦¬ à¦­ à¦® à¦¯ à¦° à¦² à¦¶ à¦· à¦¸ à¦¹',
+      '??????? ??????? ??????? ?????? ??????? ?????? ??????? ?????? ?????? ??????? ??????? ??????? ??????? ??????? ?????? ??????? ?????? ??????? ?????? ?????? ?????? ?????? ?????? ?????? ?????? ?????? ?????? ?????? ?????? ?????? ?????? ?????? ?????? ?????? ?????? ?????? ?????? ?????? ?????? ?????? ?????? ?????? ??????',
     corpusDb: 'bn'
   }
-  /* Nota: NÃ¡huatl y Maya yucateco salieron del registro (25 oct 2026, decisiÃ³n
+  /* Nota: N????huatl y Maya yucateco salieron del registro (25 oct 2026, decisi????n
    * del pastor): el NLLB instalado no los cubre (token <unk> verificado) y sin
-   * corpus no hay texto para traducir â€” mejor que verlos grises para siempre.
+   * corpus no hay texto para traducir ???????? mejor que verlos grises para siempre.
    * Si una Biblia traducida se suelta como corpus/nah.db o corpus/yua.db,
-   * descubrirLenguas() los re-activa solos (cÃ³digo no se toca). */
+   * descubrirLenguas() los re-activa solos (c????digo no se toca). */
 ]
 
 export interface LenguaEstado {
@@ -557,7 +632,7 @@ export function descubrirLenguas(): LenguaEstado[] {
       const registro: LenguaDescubierta = {
         code: db,
         nombre: previa?.nombre || meta.nombre || analisis.nombre,
-        familia: previa?.familia || meta.fuente || 'lengua indÃ­gena',
+        familia: previa?.familia || meta.fuente || 'lengua ind????gena',
         alfabeto: previa?.alfabeto || analisis.alfabeto
       }
       if (JSON.stringify(previa) !== JSON.stringify(registro)) {
@@ -614,11 +689,11 @@ async function instalarDialecto(target: string): Promise<boolean> {
       })
       proc.stdout?.on('data', (chunk) => console.log('[dialectos]', chunk.toString().trim().slice(0, 200)))
       proc.stderr?.on('data', (chunk) => console.log('[dialectos] ', chunk.toString().trim().slice(0, 300)))
-      const timer = setTimeout(() => reject(new Error('InstalaciÃ³n de dialecto excediÃ³ 30 min')), 1_800_000)
+      const timer = setTimeout(() => reject(new Error('Instalaci????n de dialecto excedi???? 30 min')), 1_800_000)
       proc.on('exit', (code) => {
         clearTimeout(timer)
         if (code === 0) resolve()
-        else reject(new Error(`instalar_dialectos saliÃ³ con cÃ³digo ${code}`))
+        else reject(new Error(`instalar_dialectos sali???? con c????digo ${code}`))
       })
       proc.on('error', (error) => {
         clearTimeout(timer)
@@ -627,21 +702,41 @@ async function instalarDialecto(target: string): Promise<boolean> {
     })
     return true
   } catch (error) {
-    console.log('[dialectos] fallo de instalaciÃ³n:', error instanceof Error ? error.message : String(error))
+    console.log('[dialectos] fallo de instalaci????n:', error instanceof Error ? error.message : String(error))
     return false
   }
 }
 
 export async function translateOnce(source: string, target: string, text: string): Promise<string> {
-  const enCache = cacheConsegue(source, target, text)
-  if (enCache !== undefined) return enCache
-  const reply = await request<{ text: string }>({ op: 'translate', source, target, text }, 120_000)
+    const enCache = cacheConsegue(source, target, text)
+    if (enCache !== undefined) return enCache
+    if (usaNubePara(target)) {
+      // textos largos (diccionarios/libros) viajan por zonas: una URL de gtx
+      // con 20k chars muere en 4xx y degradaria la entrada al original
+      const salida =
+        text.length > 1_600
+          ? (await traducirNubeLote(source, target, [text]))[0] ?? text
+          : await traducirNube(source, target, text)
+      if (salida !== text) cacheGuarda(source, target, text, salida)
+      return salida
+    }
+  const reply = await request<{ text: string }>({ op: 'translate', source, target, text }, 120_000).catch(
+    async (errorDaemon: unknown) => {
+      /* Daemon caído o sin paquete: la nube toma el bloque individual para
+       * que la traducción siga funcionando (el banner miente si no). */
+      const salida = await traducirNube(source, target, text)
+      if (salida === text) throw errorDaemon instanceof Error ? errorDaemon : new Error(String(errorDaemon))
+      cacheGuarda(source, target, text, salida)
+      return { text: salida }
+    }
+  )
   const salida = reply.text ?? text
-  cacheGuarda(source, target, text, salida)
+  /* Identidad = degradaci??n del motor: jam??s en cache (principio del d??a 25). */
+  if (salida !== text) cacheGuarda(source, target, text, salida)
   return salida
 }
 
-/* ── Datos incluidos en el instalador (corpus verificado + glosarios) ──
+/* ?????? Datos incluidos en el instalador (corpus verificado + glosarios) ??????
  * El DMG lleva resources/corpus con *.db y glosario_*.json; el primer
  * arranque los copia a userData si faltan (la carpeta del usuario manda). */
 
@@ -693,7 +788,7 @@ async function prepararModelosLocales(): Promise<void> {
   }
 }
 
-/* ── Descarga de modelos neuronales (lenguas nativas) en el 1er arranque ──
+/* ?????? Descarga de modelos neuronales (lenguas nativas) en el 1er arranque ??????
  * ~2,3 GB de CTranslate2 en un servidor publico (HF por defecto, URL
  * sobreescrita con KERYX_MODELOS_URL). Descarga con reanudacion (Range),
  * progreso consultable por IPC y reinicio del daemon al terminar. */
@@ -820,7 +915,7 @@ const corpusConns = new Map<string, DatabaseSync>()
 
 function corpusConn(lang: string): DatabaseSync | null {
   /* ESTANDAR de adopcion: db registrada por tabla; cualquier otra lengua se
-   * resuelve por su propio nombre â€” un corpus nuevo en corpus/<code>.db se
+   * resuelve por su propio nombre ???????? un corpus nuevo en corpus/<code>.db se
    * activa solo, sin tocar codigo. */
   const db = CORPUS_LANG_DB[lang] ?? lang
   if (!db) return null
@@ -887,19 +982,45 @@ export async function translateLote(source: string, target: string, items: strin
     else pendientes.push({ index, text: item })
   }
   if (pendientes.length) {
+    if (usaNubePara(target)) {
+      /* Modo nube: sin daemon. UNA llamada por capítulo (lote con saltos de
+       * línea — la cura del 429); identidad degrada SIN cache si falla. */
+      const traducciones = await traducirNubeLote(
+        source,
+        target,
+        pendientes.map((p) => p.text)
+      )
+      for (const [pos, pendiente] of pendientes.entries()) {
+        const traducido = traducciones[pos] ?? pendiente.text
+        salida[pendiente.index] = traducido
+        if (traducido !== pendiente.text) cacheGuarda(source, target, pendiente.text, traducido)
+      }
+      return salida
+    }
     const LOTE = 120
     for (let base = 0; base < pendientes.length; base += LOTE) {
       const chunk = pendientes.slice(base, base + LOTE)
-      const reply = await request<{ texts: string[] }>(
-        { op: 'translate_batch', source, target, items: chunk.map((p) => p.text) },
-        300_000
-      )
-      const textos = reply.texts ?? []
+      let textos: string[] = []
+      try {
+        const reply = await request<{ texts: string[] }>(
+          { op: 'translate_batch', source, target, items: chunk.map((p) => p.text) },
+          300_000
+        )
+        textos = reply.texts ?? []
+      } catch {
+        /* Daemon caído: la nube toma el chunk con lote (1 llamada) para que
+         * el capítulo no degrade al original si la nube funciona. */
+        textos = await traducirNubeLote(
+          source,
+          target,
+          chunk.map((p) => p.text)
+        )
+      }
       for (const [pos, pendiente] of chunk.entries()) {
         const traducido = textos[pos] ?? pendiente.text
         salida[pendiente.index] = traducido
-        /* Identidad = degradaciÃ³n del motor (respuestas originales): jamÃ¡s
-         * en cache â€” si se guardara, el idioma quedarÃ­a "pegado" al original
+        /* Identidad = degradaci????n del motor (respuestas originales): jam????s
+         * en cache ???????? si se guardara, el idioma quedar????a "pegado" al original
          * para siempre sin reintentar el motor. */
         if (traducido !== pendiente.text) cacheGuarda(source, target, pendiente.text, traducido)
       }
@@ -908,7 +1029,7 @@ export async function translateLote(source: string, target: string, items: strin
   return salida
 }
 
-/* â”€â”€ Cache persistente de traducciones (userData; instantaneo entre sesiones) â”€â”€ */
+/* ???????????????? Cache persistente de traducciones (userData; instantaneo entre sesiones) ???????????????? */
 
 const CACHE_FILE = (): string => join(app.getPath('userData'), 'traduccion', 'cache-traducciones.json')
 const CACHE_MAX = 12_000
@@ -952,7 +1073,23 @@ function cacheCarga(): void {
   try {
     if (!existsSync(CACHE_FILE())) return
     const datos = JSON.parse(readFileSync(CACHE_FILE(), 'utf8')) as Record<string, string>
-    for (const [key, value] of Object.entries(datos)) cacheMemoria.set(key, value)
+    let podadas = 0
+    for (const [key, value] of Object.entries(datos)) {
+      /* Entradas identidad envenenadas (el viejo translateOnce guardaba lo que
+       * sea): si el valor es igual al texto de la clave, el idioma quedaría
+       * "pegado" al original para siempre. Se podan al cargar. */
+      const dosPuntos = key.indexOf(':', key.indexOf('>') + 1)
+      if (dosPuntos >= 0 && value === key.slice(dosPuntos + 1)) {
+        podadas += 1
+        continue
+      }
+      cacheMemoria.set(key, value)
+    }
+    if (podadas > 0) {
+      cacheSucia = true
+      cacheDescarga()
+      console.log('[traductor] cache: podadas', podadas, 'entradas identidad envenenadas')
+    }
   } catch {
     // cache corrupta o inexistente: arranca vacia
   }
@@ -978,16 +1115,82 @@ export async function translateInstall(source: string, target: string): Promise<
   return reply.pairs ?? []
 }
 
+/** Vuelca el ajuste translateMotor/translateWorkerUrl a la cadena cloud:
+ * el cambio del toggle en el Sidebar rige desde la siguiente llamada IPC. */
+export function sincronizarDesde(ajustes?: { translateMotor?: string; translateWorkerUrl?: string }): void {
+  configurarNube({
+    motor: ajustes?.translateMotor === 'nube' ? 'nube' : 'neural',
+    workerUrl: typeof ajustes?.translateWorkerUrl === 'string' ? ajustes.translateWorkerUrl : ''
+  })
+}
+
+/* ?????? Cat??logo completo de idiomas de Google Translate (bot??n "M??s idiomas") ??????
+ * translate_a/l entrega los ~249 c??digos con nombre en espa??ol; se cachea en
+ * userData 30 d??as. Sin red: cache en disco; sin cache: lista vac??a (los chips
+ * principales y nativas siguen disponibles igual). */
+
+const IDIOMAS_GTX_FILE = (): string => join(app.getPath('userData'), 'traduccion', 'idiomas-gtx.json')
+const IDIOMAS_GTX_DIAS = 30
+let idiomasGtxMemoria: Array<{ code: string; nombre: string }> | null = null
+
+export async function idiomasGtx(): Promise<Array<{ code: string; nombre: string }>> {
+  if (idiomasGtxMemoria) return idiomasGtxMemoria
+  const archivo = IDIOMAS_GTX_FILE()
+  try {
+    if (existsSync(archivo)) {
+      const datos = JSON.parse(readFileSync(archivo, 'utf8')) as {
+        tomado: number
+        idiomas: Array<{ code: string; nombre: string }>
+      }
+      if (Date.now() - datos.tomado < IDIOMAS_GTX_DIAS * 86_400_000) {
+        idiomasGtxMemoria = datos.idiomas
+        return idiomasGtxMemoria
+      }
+    }
+  } catch {
+    // cache corrupta: se vuelve a descargar
+  }
+  try {
+    const r = await fetch('https://translate.googleapis.com/translate_a/l?client=gtx&alpha=true&hl=es', {
+      signal: AbortSignal.timeout(15_000)
+    })
+    if (!r.ok) throw new Error(`gtx languages ${r.status}`)
+    const datos = (await r.json()) as { tl?: Record<string, string> }
+    if (!datos.tl) throw new Error('gtx languages sin lista')
+    idiomasGtxMemoria = Object.entries(datos.tl)
+      .map(([code, nombre]) => ({ code: code.toLowerCase(), nombre: String(nombre) }))
+      .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+    try {
+      writeFileSync(
+        archivo,
+        JSON.stringify({ tomado: Date.now(), idiomas: idiomasGtxMemoria }),
+        'utf8'
+      )
+    } catch {
+      // sin escritura: solo queda en memoria
+    }
+    return idiomasGtxMemoria
+  } catch {
+    return []
+  }
+}
+
 export function registerTraductorIpc(
   register: (channel: string, handler: (args: unknown[]) => Promise<unknown> | unknown) => void,
-  idiomaTraduccion?: () => string
+  idiomaTraduccion?: () => string,
+  ajustes?: () => { translateMotor?: string; translateWorkerUrl?: string }
 ): void {
-  register(IPC.translateStatus, () => translateStatus(idiomaTraduccion?.()))
+  register(IPC.translateStatus, () => {
+    sincronizarDesde(ajustes?.())
+    return translateStatus(idiomaTraduccion?.())
+  })
   register(IPC.translateRequest, (args) => {
+    sincronizarDesde(ajustes?.())
     const req = translateRequestSchema.parse(args[0])
     return translateOnce(req.source, req.target, req.text)
   })
   register(IPC.translateBatch, (args) => {
+    sincronizarDesde(ajustes?.())
     const req = translateBatchSchema.parse(args[0])
     return translateLote(req.source, req.target, req.items)
   })
@@ -1001,6 +1204,7 @@ export function registerTraductorIpc(
   })
   register(IPC.translateLenguas, () => lenguasEstado())
   register(IPC.modelosEstado, () => estadoModelos())
+  register(IPC.idiomasGtx, () => idiomasGtx())
   register(IPC.translateGlosario, (args) => {
     const req = glosarioRequestSchema.parse(args[0])
     return { lang: req.lang, pares: glosarioDe(req.lang) }

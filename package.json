@@ -14,6 +14,7 @@
     "dev": "npm run dev --workspace @keryx/desktop",
     "build": "npm run build --workspace @keryx/desktop",
     "build:win": "npm run build:win --workspace @keryx/desktop",
+    "build:win:lite": "npm run build:win:lite --workspace @keryx/desktop",
     "build:mac": "npm run build:mac --workspace @keryx/desktop",
     "build:linux": "npm run build:linux --workspace @keryx/desktop",
     "typecheck": "npm run typecheck --workspace @keryx/desktop",

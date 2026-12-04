@@ -32,3 +32,14 @@ VieLCCMNCT
 VulgGlossa
 Wesley
 MHCC
+PorKingComments
+FreChry
+FreKhan
+FreVulgGlaire
+FrePGR
+FreJer
+FreBA
+FreAug
+JFB
+KD
+MHC

@@ -13,6 +13,14 @@ export const IDIOMAS: string[] = ['es', 'en', 'pt', 'it', 'fr', 'de', 'zh']
 /** Lenguas nativas: sección propia en el selector (motores CT2 dialectales). */
 export const NATIVAS: string[] = ['arn', 'gn', 'qu', 'ay', 'bn']
 
+/** Códigos completos del catálogo gtx ("Más idiomas"): viajan intactos —
+ * truncarlos ('fil'→'fi', 'haw'→'ha') rompería la llamada a Google. */
+const CODIGOS_GTX = new Set<string>()
+
+export function registrarIdiomasGtx(codes: string[]): void {
+  for (const code of codes) CODIGOS_GTX.add(code.toLowerCase())
+}
+
 export type NivelTraduccion = 'verificado' | 'experimental' | 'original'
 
 export interface RefVerso {
@@ -25,8 +33,29 @@ export function normalizarIdioma(code?: string | null): string {
   const value = (code ?? '').toLowerCase()
   if (!value) return ''
   if (value.startsWith('zh')) return 'zh'
+  if (CODIGOS_GTX.has(value)) return value
   if (NATIVAS.includes(value.slice(0, 3))) return value.slice(0, 3)
   return value.slice(0, 2)
+}
+
+/** Lenguas originales de las Escrituras: el griego/hebreo de los interlineales
+ * y columnas comparativas es DATO — jamás se traduce (gtx tampoco lo cubre:
+ * 'grc' ni hebreo bíblico). 'gr' viene de normalizarIdioma('grc'). */
+const LENGUAS_ORIGINALES = new Set(['gr', 'he', 'hb'])
+
+export function esLenguaOriginal(lang?: string | null): boolean {
+  return LENGUAS_ORIGINALES.has(normalizarIdioma(lang))
+}
+
+/** Guard por SCRIPT: detección de lenguas originales en el CONTENIDO (sin
+ * metadata). >30% de letras griegas o hebreas = original — jamás al motor
+ * (gtx no las cubre y las corrompe). Defiende versos, entradas y líneas del
+ * sermón con entidades griegas del interlineal aunque el módulo diga "es". */
+export function esLenguaOriginalTexto(texto: string): boolean {
+  const letras = texto.replace(/[^\p{L}]/gu, '')
+  if (letras.length < 4) return false
+  const originales = letras.replace(/[^\u0370-\u03ff\u1f00-\u1fff\u0590-\u05ff]/gu, '')
+  return originales.length / letras.length > 0.3
 }
 
 /** Entidades HTML nombradas frecuentes en módulos e-Sword (ISO-8859-1 y
@@ -217,6 +246,7 @@ export async function traducirTexto(text: string, source: string, target: string
   const src = normalizarIdioma(source)
   const tgt = normalizarIdioma(target)
   if (!text.trim() || !src || !tgt || src === tgt) return text
+  if (esLenguaOriginalTexto(text)) return text
   const key = cacheKey(src, tgt, text)
   const hit = cacheGet(key)
   if (hit !== undefined) return hit
@@ -406,6 +436,27 @@ function cargaTerminar(lang: string, total: number): void {
   })
 }
 
+/** Lote al motor con rescate: si la llamada falla o una parte grande vuelve
+ *  identica (daemon frio, modelo cargando, respuesta truncada del daemon o
+ *  de la nube), un reintento unico tras una pausa. La identidad jamas se
+ *  cachea: cada bloque degradado re-intenta el motor en la proxima vista. */
+async function loteConRescate(src: string, tgt: string, textos: string[]): Promise<string[]> {
+  const pedir = (): Promise<string[]> =>
+    api.translate.batch({ source: src, target: tgt, items: textos }).catch(() => [])
+  const degradadas = (respuesta: string[]): number =>
+    textos.reduce(
+      (n, texto, pos) => (texto.length >= 16 && (!respuesta[pos] || respuesta[pos] === texto) ? n + 1 : n),
+      0
+    )
+  let respuesta = await pedir()
+  const umbral = Math.max(1, Math.ceil(textos.length * 0.3))
+  if (textos.length >= 2 && degradadas(respuesta) >= umbral) {
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    respuesta = await pedir()
+  }
+  return respuesta
+}
+
 async function ejecutarLoteMulti(
   items: Array<{ texto: string; lang?: string | null; ref?: RefVerso | null; corpus?: boolean }>,
   salida: string[],
@@ -462,6 +513,9 @@ async function ejecutarLoteMulti(
     if (!limpio || limpio.length < 4) continue
     const src = normalizarIdioma(lang)
     if (!src || src === tgt) continue
+    if (LENGUAS_ORIGINALES.has(src)) continue
+    // guard por contenido: griego/hebreo dentro de un modulo "es" jamas al motor
+    if (esLenguaOriginalTexto(limpio)) continue
     const enCache = cacheGet(cacheKey(src, tgt, originales[index]))
     if (enCache !== undefined) {
       salida[index] = enCache
@@ -483,15 +537,15 @@ async function ejecutarLoteMulti(
       for (let base = 0; base < indices.length; base += LOTE) grupos.push(indices.slice(base, base + LOTE))
       await Promise.all(
         grupos.map(async (grupo) => {
-          const claves = grupo.map((index) => cacheKey(src, tgt, originales[index]))
-          const promesa = (async () => {
-            try {
-              const respuesta = await api.translate.batch({
-                source: src,
-                target: tgt,
-                items: grupo.map((index) => originales[index])
-              })
-              for (const [pos, traducido] of (respuesta ?? []).entries()) {
+            const claves = grupo.map((index) => cacheKey(src, tgt, originales[index]))
+            const promesa = (async () => {
+              try {
+                const respuesta = await loteConRescate(
+                  src,
+                  tgt,
+                  grupo.map((index) => originales[index])
+                )
+                for (const [pos, traducido] of (respuesta ?? []).entries()) {
                 const index = grupo[pos]
                 if (index === undefined || !traducido) continue
                 salida[index] = traducido
@@ -601,23 +655,30 @@ export function useTranslated(text: string, sourceLang?: string | null, target?:
     let alive = true
     setCargando(true)
     void (async () => {
-      const delLote = await esperarLote(text, src, tgt, NATIVAS.includes(tgt) ? 90_000 : 2000)
+        const delLote = await esperarLote(text, src, tgt, NATIVAS.includes(tgt) ? 90_000 : 4000)
       if (!alive) return
       if (delLote !== null) {
         setOut(delLote)
         setCargando(false)
         return
       }
-      traducirTexto(text, src, tgt)
-        .then((res) => {
-          if (alive) {
-            setOut(res)
-            setCargando(false)
-          }
-        })
-        .catch(() => {
-          if (alive) setCargando(false)
-        })
+        traducirTexto(text, src, tgt)
+          .then(async (res) => {
+            // identidad en bloque largo = degradación del motor: un reintento
+            // unico (el daemon pudo estar cargando el modelo al llegar)
+            if (alive && res === text && text.length >= 40) {
+              await new Promise((resolve) => setTimeout(resolve, 600))
+              if (!alive) return
+              res = await traducirTexto(text, src, tgt).catch(() => text)
+            }
+            if (alive) {
+              setOut(res)
+              setCargando(false)
+            }
+          })
+          .catch(() => {
+            if (alive) setCargando(false)
+          })
     })()
     return () => {
       alive = false
@@ -655,6 +716,11 @@ export async function translateMarkdownCon(markdown: string, fn: TraductorFn): P
       continue
     }
     if (CITACION.test(line) || LINEA_ESTRUCTURAL_QUOTE.test(line.replace(/^>\s?/, ''))) {
+      out.push(line)
+      continue
+    }
+    // guard: líneas griegas/hebreas del sermón (interlineal/exégesis) son DATO
+    if (esLenguaOriginalTexto(line)) {
       out.push(line)
       continue
     }
@@ -696,6 +762,8 @@ export async function translateMarkdownLote(markdown: string, target: string): P
   lines.forEach((line, index) => {
     if (!line.trim()) return
     if (CITACION.test(line) || LINEA_ESTRUCTURAL_QUOTE.test(line.replace(/^>\s?/, ''))) return
+    // guard: líneas griegas/hebreas del sermón (interlineal/exégesis) son DATO
+    if (esLenguaOriginalTexto(line)) return
     items.push({ texto: line.replace(PREFIJO_ESTRUCTURAL, ''), lang: 'es' })
     mapa.push(index)
   })

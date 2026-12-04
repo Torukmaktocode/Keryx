@@ -1192,3 +1192,60 @@ módulo real (node:sqlite directo) antes de "arreglar" lo que ya funcionaba.
 por versículo (Estudio+Lector); comparación de biblias dentro del Estudio;
 export/imprimir el estudio completo; módulo LXX griego gratuito; build-mac
 v1.1.2 con todo esto incluido.
+
+## Día 36 — 2026-12-02 — módulos nativos por lengua principal + traducción gtx por zonas
+
+Motor de traducción (Lite = todo Google gtx por zonas, 0 daemon): zonas internas
+para textos largos (diccionarios/libros, partirEnZonas ~1.200 chars por frase),
+rescate anti-identidad (loteConRescate), hooks esperan zona en modo nube, guard
+griego/hebreo por script (esLenguaOriginalTexto) en lotes y sermones. Fix del
+diccionario largo (entrada única >1.600 chars moría en 4xx gtx).
+
+Idioma de plataforma vs Traducción: los 7 chips cambian UI + prioridad de
+módulos nativos (conPrioridadIdioma) y saltan Biblias/paneles al idioma elegido;
+botón Traducción aparte (ON traduce al idioma de plataforma). Comparativa: las
+columnas se llenan con biblias del idioma de plataforma (la sexta SIEMPRE
+griego/hebreo). Lexis: paralelo del visor y de la búsqueda sigue al idioma de
+plataforma (baseModule/textoParalelo).
+
+Módulos nuevos (verificados leyendo verso/entrada real):
+- EN: JFB, Keil-Delitzsch (KD), Matthew Henry Completo (MHC) + Berean.dcti
+  (léxico griego-inglés con morfología, de eliranwong/Berean-remix, GPL/CC).
+- PT: PorKingComments (comentario completo), PorIBP (dicc.).
+- ZH: ChiUns, ChiUnL, ChiNCVs, ChiNCVt (4 biblias).
+- FR: FreChry, FreJer, FreAug (comentarios) + FreBA/FreKhan/FrePGR/FreVulgGlaire
+  (biblias) + FreBailly (léxico).
+
+### Órdenes 1 y 2 (pendientes, dejadas por el pastor)
+
+**Orden 1 — Comentario Matthew Henry NT en portugués**: existe en
+BibleSupport file 10968 (Maximiliano Gama, .cmti 6.8 MB, 2025) pero la descarga
+exige cuenta gratuita. Pendiente: crear cuenta, bajar el .cmti, soltarlo en
+biblioteca/LIBROS/LIBROS/ y verificar con EswordProvider.
+
+**Orden 2 — huecos sin fuente libre legal (vigilancia)**: IT comentarios (0 en
+CrossWire y comunidad), PT libros, ZH comentarios. CrossWire cubre todo lo
+existente (catálogo 431 módulos minado y completo). Cubrir mientras tanto con
+el botón Traducción (gtx por zonas ya opera comentarios ES/EN → PT/IT/ZH/FR/DE).
+Revisar CrossWire/BibleSupport mensualmente; si aparece módulo libre,
+mismo flujo: descargar → biblioteca/ o sword/ → verificación de lectura.
+
+### Día 36 (cont.) — eBible.org como segunda fuente gratuita (SWORD directo, PD/redistribuible)
+
+Biblias nuevas verificadas leyendo Juan 3:16 real:
+- IT: ita1885eb (Diodati 1885), itafb2026eb (Bibbia della libertà) → 4 biblias.
+- DE: deu1912eb (Luther 1912), deuelo1905eb (Darby Elberfelder), deutkw1906eb
+  (Textbibel Kautzsch-Weizsäcker) → 7 biblias.
+- PT: portft2018eb (Tradução para Tradutores), poronbv2007eb (Open Nova Bíblia
+  Viva) → 7 biblias.
+- ZH: chisb (思高本 Studium Biblicum), cmnswcb2026eb (World Chinese Bible),
+  cmnfeb (Free Easy-to-read) → 7 biblias / 6 versiones distintas.
+- EN: JFB, KD (Keil-Delitzsch), MHC (Matthew Henry Completo) → 36 comentarios.
+
+Flujo probado: details.php → link de eBible.org/sword/zip/*eb.zip → tar -xf en
+sword/ → LocalSwordProvider los lista y lee. Matriz viva: 955 módulos.
+
+Pendiente documentado (órdenes 1-2 en la sección anterior): PT/IT/ZH siguen con
+huecos de comentarios/diccionarios sin fuente libre legal encontrada hoy
+(BibleSupport exige cuenta; CrossWire agotado); cubiertos en lectura por el
+botón Traducción (gtx por zonas).

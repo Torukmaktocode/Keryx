@@ -54,6 +54,10 @@ export interface SermonDocument {
   readonly palabras: string[]
   readonly forma: string
   readonly puntos: readonly Punto[]
+  /** Textos paralelos para leer en voz alta (referencias cruzadas reales). */
+  readonly paralelos?: readonly string[]
+  /** Notas criticas del texto (Metzger/aparato) como dificultades/aclaraciones. */
+  readonly dificultades?: readonly string[]
   readonly citas: string[]
   readonly casoReal: string[]
   readonly ilustracion: string[]
@@ -244,7 +248,7 @@ export function buildSermonDocument(
     personaId: persona.id,
     voiceHeader: isNone
       ? 'Tu propia voz: el cuerpo anclado queda intacto; escribe a tu manera.'
-      : `${persona.name} — ${personaDirectiveOf(persona)}`,
+      : personaDirectiveOf(persona),
     peticion,
     gancho: slot(ganchoFallback, undefined),
     intro: slot(introFallback, undefined),
@@ -257,6 +261,8 @@ export function buildSermonDocument(
       { label: 'Cristológico', text: depthShort(entriesOf(dossier, 'cristologico'), 1300) }
     ].filter((line) => line.text.length > 2),
     palabras: strongLines.slice(0, 4).map((entry) => shortEntry(entry, 340)),
+    paralelos: entriesOf(dossier, 'referencia').map((entry) => shortEntry(entry, 240)),
+    dificultades: entriesOf(dossier, 'critico').map((entry) => shortEntry(entry, 280)),
     forma: personaShapeOf(persona),
     puntos,
     citas: entriesOf(dossier, 'cita').slice(0, 4).map((entry) => shortEntry(entry, 500)),
@@ -267,7 +273,10 @@ export function buildSermonDocument(
     meditacion: slot(meditationFallback, undefined),
     aperturas,
     cierre: {
-      recap: gran || 'Vuelve al texto central y repítelo a la congregación.',
+      recap:
+        (titulos.length
+          ? `Recapitulemos lo dicho: ${titulos.map((p, i) => `${i + 1}) ${p}`).join(' · ')}. Y todo se sostiene sobre el texto: ${ref}.`
+          : gran) || 'Vuelve al texto central y repítelo a la congregación.',
       llamado: isNone
         ? 'Tu llamado de cierre: resume el mensaje en una frase y da la invitación concreta para esta semana.'
         : `${persona.name}: ${personaClosingOf(persona)}`,
@@ -322,7 +331,7 @@ export function renderSermon(doc: SermonDocument): string {
   }
 
   push(`# Sermón: ${doc.ref}`, '')
-  push(`> Voz: **${doc.orador}** — ${doc.voiceHeader} · Fuentes ancladas: **${doc.fuentes.length}** de ${new Set(doc.fuentes.map((f) => f.module)).size} módulos.`, '')
+  push(`> Voz: **${doc.orador}** — ${doc.voiceHeader} · Fuentes ancladas: **${doc.fuentes.length}** citas de **${new Set(doc.fuentes.map((f) => f.module)).size}** módulos.`, '')
 
   if (doc.peticion && (doc.peticion.tema || doc.peticion.palabras.length)) {
     push(`> 💬 **Tu petición:** «${doc.peticion.raw}» — la entendí como ${doc.peticion.frase || 'tu frase, tomada tal cual'}.`)
@@ -343,6 +352,12 @@ export function renderSermon(doc: SermonDocument): string {
     push('')
   }
 
+  push(
+    '## Oración inicial',
+    '',
+    `> Señor, mientras abrimos tu Palabra en ${doc.ref}, abre también nuestros ojos y nuestro corazón: muéstrame lo que dices en este texto, hazlo vivo y hazlo obediente. Prepara a los que escuchan: quita distracciones, siembra expectativa y da fidelidad a tu Palabra. En el nombre de Jesús, amén.`,
+    ''
+  )
   push('## Gancho', '', slotText(doc.gancho), '')
   if (doc.aperturas.length) {
     for (const line of doc.aperturas) push(line)
@@ -373,9 +388,25 @@ export function renderSermon(doc: SermonDocument): string {
     push(`### ${index + 1}. ${punto.title}`)
     if (punto.evidence) push('', punto.evidence)
     const puente = slotText(punto.bridge)
-    if (puente) push('', `*Puente:* ⇒ ${puente}`, '')
+    if (puente) push('', `*Puente:* → ${puente}`, '')
     else push('')
+    // ritmo expositivo: pausa guiada entre puntos (lectura viva del texto)
+    if (index < doc.puntos.length - 1) {
+      push('> *Pausa. Vuelve al texto y léelo otra vez en voz alta antes de avanzar.*', '')
+    }
   })
+
+  if (doc.paralelos?.length) {
+    push('## Textos paralelos', '')
+    for (const line of doc.paralelos.slice(0, 3)) push(`- ${line}`)
+    push('')
+  }
+
+  if (doc.dificultades?.length) {
+    push('## Dificultades y aclaraciones del texto', '')
+    for (const line of doc.dificultades.slice(0, 2)) push(`- ${line}`)
+    push('')
+  }
 
   if (doc.citas.length) {
     push('## Citas (frases sabias)', '')
@@ -390,6 +421,10 @@ export function renderSermon(doc: SermonDocument): string {
 
   if (doc.consenso.length) {
     push('## Consenso doctrinal', '')
+    push(
+      `> **Planteamiento:** estos ${doc.consenso.length} autores de teología sistemática tratan el mismo tema del texto. Contrasta sus capítulos (citados) y formula en una frase aquello en lo que coinciden antes de predicarlo como consenso.`,
+      ''
+    )
     for (const line of doc.consenso) push(`- ${line}`)
     push('')
   }

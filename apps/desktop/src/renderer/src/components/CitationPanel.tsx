@@ -4,6 +4,8 @@ import { esStrongClave, refDeEntrada, type CitaAnclada } from '../lib/citations'
 import type { SwordModule } from '@keryx/core'
 import { useI18n, type TranslationKey } from '@keryx/i18n'
 import { TituloTraducido } from './TituloTraducido'
+import { TextoTraducido } from './TextoTraducido'
+import { plainText } from '../lib/traductor'
 import { Icon } from './Icon'
 
 const KIND_LABELS: Record<string, TranslationKey> = {
@@ -168,7 +170,7 @@ export function CitationPanel({ citation, moduleInfo, onClose, onOpenStudy, widt
           </span>
         )}
         {state === 'ok' && content != null && (
-          <div dangerouslySetInnerHTML={{ __html: content }} />
+          <TextoTraducido html={content} plain={plainText(content)} lang={moduleInfo?.lang} />
         )}
         {state === 'sin' && <small className="muted">{t('citacion.sinEntrada')}</small>}
         {state === 'error' && <small className="muted">{t('citacion.error')}</small>}

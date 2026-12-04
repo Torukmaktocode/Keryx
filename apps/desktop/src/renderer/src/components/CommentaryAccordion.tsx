@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useI18n } from '@keryx/i18n'
 import { api } from '../lib/api'
-import { plainText } from '../lib/traductor'
+import { plainText, traducirLoteMulti } from '../lib/traductor'
 import { useAppStore } from '../store/appStore'
 import { TextoTraducido } from './TextoTraducido'
 
@@ -22,6 +22,7 @@ const lookupKey = (module: string, book: string, chapter: number, verse: number)
 export function CommentaryAccordion({ module, book, chapter, verse, onSelectVerse }: Props) {
   const { t } = useI18n()
   const modules = useAppStore((s) => s.modules)
+  const translateLocale = useAppStore((s) => s.settings.translateLocale)
   const moduleLang = modules.find((m) => m.name === module)?.lang
   const [verses, setVerses] = useState<number[]>([])
   const [openVerse, setOpenVerse] = useState<number | null>(null)
@@ -70,10 +71,18 @@ export function CommentaryAccordion({ module, book, chapter, verse, onSelectVers
         const text = entry?.text ?? ''
         contentCache.set(key, text)
         setContent((prev) => ({ ...prev, [openVerse]: text }))
+        // precarga del bloque en el daemon por lote: el hook del verso entra
+        // por cache/lotesEnVuelo sin timeout ni llamadas individuales que
+        // compitan contra el capitulo en paralelo
+        if (text) {
+          void traducirLoteMulti([{ texto: text, lang: moduleLang }], translateLocale, {
+            silencioso: true
+          })
+        }
       })
       .catch(() => contentCache.set(key, ''))
       .finally(() => setLoading(false))
-  }, [module, book, chapter, openVerse])
+  }, [module, book, chapter, openVerse, moduleLang, translateLocale])
 
   useEffect(() => {
     bodyRef.current

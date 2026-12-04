@@ -270,7 +270,8 @@ export class LocalSwordProvider implements SwordProvider {
     if (!tokens.length) return done()
     const matchOptions: SearchMatchOptions = {
       caseSensitive: options.caseSensitive ?? false,
-      wholeWord: options.wholeWord ?? true
+      wholeWord: options.wholeWord ?? true,
+      phrase: options.phrase ?? false
     }
 
     for (const name of modules) {

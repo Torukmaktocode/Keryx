@@ -17,6 +17,24 @@ export function moduleShortLabel(m: SwordModule): string {
   return base || m.name
 }
 
+/** Idioma base de un modulo (zh-Hans -> zh). */
+export function idiomaModulo(m: SwordModule): string {
+  return (m.lang || '').toLowerCase().split(/[-_]/)[0]
+}
+
+/** Orden con prioridad de idioma de plataforma: los modulos DEL idioma elegido
+ *  (biblias, comentarios, diccionarios nativos) primero, el resto detras como
+ *  hoy. Sort estable: no rompe los ordenamientos previos que se apliquen. */
+export function conPrioridadIdioma<T extends SwordModule>(mods: T[], idioma?: string | null): T[] {
+  const clave = (idioma || '').toLowerCase().split(/[-_]/)[0]
+  if (!clave) return mods
+  return [...mods].sort((a, b) => {
+    const pa = idiomaModulo(a) === clave ? 0 : 1
+    const pb = idiomaModulo(b) === clave ? 0 : 1
+    return pa - pb
+  })
+}
+
 /** Perfil de traduccion segun el enfoque que usan los biblistas evangelicos para comparar. */
 export function moduleProfile(name: string): TranslationProfile | null {
   if (

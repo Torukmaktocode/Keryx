@@ -15,6 +15,7 @@ function resolveSwordPath(): string {
     ...devCandidates,
     join(process.resourcesPath, 'sword'),
     join(app.getAppPath(), '..', 'sword'),
+    join(app.getAppPath(), '..', '..', 'sword'),
     join(app.getPath('userData'), 'sword')
   ].filter((value): value is string => Boolean(value))
   for (const candidate of candidates) {

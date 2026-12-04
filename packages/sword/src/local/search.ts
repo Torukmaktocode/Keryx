@@ -19,6 +19,9 @@ export function tokenizeQuery(query: string): string[] {
 export interface SearchMatchOptions {
   caseSensitive: boolean
   wholeWord: boolean
+  /** Modo FRASE: los tokens deben aparecer contiguos y EN ORDEN (tolerante a
+   *  espacios y puntuacion entre medio). Overrides wholeWord. */
+  phrase?: boolean
 }
 
 /** Escrituras sin espacios (Han/Hiragana/Katakana/Hangul): el limite de palabra no aplica. */
@@ -37,6 +40,16 @@ export function matchesQuery(
 ): boolean {
   if (!tokens.length) return false
   const hay = options.caseSensitive ? haystack : normalizeText(haystack)
+  // Modo frase: contiguo y en orden — "el perdon de Dios" casa con
+  // "el perdón de Dios" pero NO con "el Dios del perdón".
+  if (options.phrase && tokens.length > 1) {
+    const patron = tokens
+      .map((token) => escapeRegExp(options.caseSensitive ? token : normalizeText(token)))
+      .join('[^\\p{L}\\p{N}]+')
+    if (!patron) return false
+    const frase = new RegExp(`(^|[^\\p{L}\\p{N}])${patron}([^\\p{L}\\p{N}]|$)`, 'u')
+    return frase.test(hay)
+  }
   for (const token of tokens) {
     const needle = options.caseSensitive ? token : normalizeText(token)
     if (!needle) continue

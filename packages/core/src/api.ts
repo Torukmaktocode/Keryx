@@ -24,6 +24,7 @@ import type {
   GlosarioRequest,
   LexisCollocationsInput,
   LexisSearchInput,
+  LexisTokensInput,
   LenguaEstado,
   PresentationSaveInput,
   TranslateBatchInput,
@@ -31,7 +32,7 @@ import type {
   TranslateRequestInput,
   VersoBatchInput
 } from './schemas'
-import type { LexisSearchResult } from './types'
+import type { LexisSearchResult, LexisVersoTokens } from './types'
 
 export interface EngineInfo {
   kind: 'native' | 'local' | 'demo'
@@ -124,6 +125,7 @@ export interface KeryxApi {
   lexis: {
     search(req: LexisSearchInput): Promise<Result<LexisSearchResult>>
     collocations(req: LexisCollocationsInput): Promise<Result<Array<{ gloss: string; count: number }>>>
+    tokens(req: LexisTokensInput): Promise<Result<LexisVersoTokens[]>>
   }
   documents: {
     list(): Promise<Result<DocumentMeta[]>>
@@ -155,6 +157,7 @@ export interface KeryxApi {
     lenguas(): Promise<Result<LenguaEstado[]>>
     glosario(req: GlosarioRequest): Promise<Result<{ lang: string; pares: GlosarioPar[] }>>
     modelos(): Promise<Result<EstadoModelosTraductor>>
+    idiomasGtx(): Promise<Result<Array<{ code: string; nombre: string }>>>
   }
   ai: {
     chat(req: AiChatRequest): Promise<Result<AiChatResult>>
