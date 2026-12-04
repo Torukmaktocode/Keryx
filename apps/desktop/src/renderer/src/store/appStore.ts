@@ -28,6 +28,7 @@ export type View =
   | 'study'
   | 'search'
   | 'lexis'
+  | 'atlas'
   | 'library'
   | 'write'
   | 'templates'

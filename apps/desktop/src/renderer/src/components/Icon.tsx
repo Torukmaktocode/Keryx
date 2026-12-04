@@ -26,8 +26,16 @@ export type IconName =
   | 'history-back'
   | 'history-forward'
   | 'lexis'
+  | 'map'
 
 const PATHS: Record<IconName, JSX.Element> = {
+  map: (
+    <>
+      <path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z" />
+      <path d="M9 4v14" />
+      <path d="M15 6v14" />
+    </>
+  ),
   lexis: (
     <>
       <path d="M4 6h6" />

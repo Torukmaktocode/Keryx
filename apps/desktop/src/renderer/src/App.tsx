@@ -12,6 +12,7 @@ import { ReaderView } from './views/ReaderView'
 import { StudyView } from './views/StudyView'
 import { SearchView } from './views/SearchView'
 import { LexisView } from './views/LexisView'
+import { AtlasView } from './views/AtlasView'
 import { LibraryView } from './views/LibraryView'
 import { TemplatesView } from './views/TemplatesView'
 import { AssistantView } from './views/AssistantView'
@@ -118,6 +119,7 @@ function Shell({ estadoLicencia }: { estadoLicencia: EstadoActual | null }) {
             {view === 'study' && <StudyView />}
             {view === 'search' && <SearchView />}
             {view === 'lexis' && <LexisView />}
+          {view === 'atlas' && <AtlasView />}
             {view === 'library' && <LibraryView />}
             {view === 'write' && (
               <Suspense fallback={<div className="empty"><span className="spinner" /><span style={{ marginLeft: 12 }}>{t('app.loading')}</span></div>}>
