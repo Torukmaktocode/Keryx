@@ -124,7 +124,7 @@ function BookBody({ module: name }: { module: string }) {
                 setCurrent('')
               }}
             >
-              � {t('common.back')}
+              ← {t('common.back')}
             </button>
             <span>{current}</span>
           </div>
@@ -182,7 +182,7 @@ export function StudyView() {
         languageRank(a.lang ?? '') - languageRank(b.lang ?? '') ||
         a.name.localeCompare(b.name)
     )
-  /* prioridad de idioma de plataforma: los m�dulos del idioma elegido
+  /* prioridad de idioma de plataforma: los módulos del idioma elegido
    * (biblias, comentarios, diccionarios nativos) arriba de todo */
   const prioridad = <T extends SwordModule>(list: T[]): T[] => conPrioridadIdioma(list, locale)
 
@@ -261,6 +261,7 @@ export function StudyView() {
   const paneRef = useRef<HTMLDivElement>(null)
   const flexRef = useRef<HTMLDivElement>(null)
   const lastAutoKey = useRef('')
+  const lastAutoSalto = useRef('')
   const commentaryReq = useRef(0)
   const lastDictKey = useRef('')
   const navBook = useAppStore((s) => s.navBook)
@@ -500,7 +501,7 @@ export function StudyView() {
       // resuelve usando el/los modulos Strong de la biblioteca (igual que e-Sword).
       if (!entry && /^[GH]0?\d{1,5}(\w)?$/i.test(key.replace(/\s/g, ''))) {
         const strongs = await api.dict.strongs(key.replace(/\s/g, '').toUpperCase())
-        if (strongs) entry = `<p><b>${strongs.key}</b> � ${strongs.definition}</p>`
+        if (strongs) entry = `<p><b>${strongs.key}</b> → ${strongs.definition}</p>`
       }
       setDictCercanas([])
       if (!entry) {
@@ -533,6 +534,19 @@ export function StudyView() {
           setDictCercanas(parecidas.slice(1, 9).map((e) => e.topic))
         }
       }
+      // El termino puede no existir en el diccionario activo (p. ej. el
+      // arqueologico no trae "David" ni "JESUS"): si otro diccionario de la
+      // biblioteca lo cubre, salta una sola vez por termino — el efecto de
+      // dictModule re-busca ahi y la entrada aparece sola.
+      if (!entry) {
+        const cobertura = await api.dict.coverage({ term: key }).catch(() => [])
+        const otros = cobertura.filter((c) => c.module !== dictModule && c.hits > 0)
+        if (otros.length && lastAutoSalto.current !== key) {
+          lastAutoSalto.current = key
+          setPaneModule('dictionary', otros[0].module)
+          return
+        }
+      }
       setDictResult(entry ?? '')
       // precarga de la entrada en el daemon por lote: el hook del bloque
       // responde por cache sin timeout ni llamadas individuales en competencia
@@ -556,7 +570,20 @@ export function StudyView() {
     if (dictModule && lastDictKey.current) void lookup(lastDictKey.current)
   }, [dictModule])
 
-  // cita anclada desde Asistente/Presentaciones: m�dulo + entrada
+  // busqueda automatica mientras se escribe (450 ms de pausa): Buscar queda
+  // para el Enter manual; al escribir la entrada ya aparece sola
+  useEffect(() => {
+    if (!dictModule) return
+    const key = dictKey.trim()
+    if (!key || key === lastDictKey.current) return
+    const id = setTimeout(() => {
+      if (key !== lastDictKey.current) lastAutoSalto.current = ''
+      if (key === dictKey.trim() && key !== lastDictKey.current) void lookup(key)
+    }, 450)
+    return () => clearTimeout(id)
+  }, [dictKey, dictModule])
+
+  // cita anclada desde Asistente/Presentaciones: módulo + entrada
   useEffect(() => {
     if (!studyTarget) return
     const target = studyTarget
@@ -579,7 +606,7 @@ export function StudyView() {
   const lookupSelection = (): void => {
     const selected = window.getSelection()?.toString().trim()
     if (!selected || selected.length > 40) return
-    void lookup(selected.replace(/[.,;:!?��"��()[\]]+$/g, ''))
+        void lookup(selected.replace(/[.,;:!?¿¡"'“”‘’()[]]+$/g, ''))
   }
 
   /** Flash sutil sobre el elemento consultado: la palabra/Strong# responde al clic. */
@@ -611,7 +638,7 @@ export function StudyView() {
     }
     // clic sobre una palabra del texto: la busca en el diccionario activo
     const word = wordUnderClick(event)
-    if (word && word.length >= 2 && /[A-Za-z�-�]/.test(word)) {
+    if (word && word.length >= 2 && /[A-Za-zÀ-ɏ]/.test(word)) {
       pulse(target.closest('.verse')?.querySelector(`[data-word]`) ?? target)
       void lookup(word)
       setExegesis(null)
@@ -643,7 +670,7 @@ export function StudyView() {
     const commentaryText = entry?.text ? stripTags(entry.text) : ''
     const parts = [`## ${bookName(currentBook, locale)} ${chapter}:${selectedVerse}`, '', `> ${plain}`]
     if (commentaryText) {
-      parts.push('', `**${t('study.commentary')} � ${commentaryModule}**`, '', commentaryText)
+      parts.push('', `**${t('study.commentary')} · ${commentaryModule}**`, '', commentaryText)
     }
     void sendToWriting(parts.join('\n'), `${bookName(currentBook, locale)} ${chapter}`)
   }
@@ -730,7 +757,7 @@ export function StudyView() {
             <div className="bdag-flyout">
               <div className="bdag-flyout-head">
                 <span className="bdag-flyout-title">
-                  {exegesis.code} � {t('study.exegesis')}
+                  {exegesis.code} · {t('study.exegesis')}
                 </span>
                 <button
                   className="btn small ghost"
@@ -748,7 +775,7 @@ export function StudyView() {
                 onOpenRef={(refBook, refChapter, refVerse) => {
                   void setNav(refBook, refChapter, refVerse)
                 }}
-                onSend={(md) => void sendToWriting(md, `Ex�gesis ${exegesis.code}`)}
+                onSend={(md) => void sendToWriting(md, `Exégesis ${exegesis.code}`)}
               />
             </div>
           )}
@@ -789,7 +816,7 @@ export function StudyView() {
     )
   }
 
-  const shortName = (name: string): string => name.length > 26 ? `${name.slice(0, 24)}�` : name
+  const shortName = (name: string): string => name.length > 26 ? `${name.slice(0, 24)}…` : name
 
   const coverageStrip = (
     <div className="coverage-strip">
@@ -804,7 +831,7 @@ export function StudyView() {
                 key={`${item.module}-${item.hits}`}
                 className={`coverage-chip ${commentaryModule === item.module ? 'active' : ''}`}
                 aria-pressed={commentaryModule === item.module}
-                title={`${item.module} � ${item.hits} ${item.hits === 1 ? 'verso' : 'versos'}`}
+                title={`${item.module} · ${item.hits} ${item.hits === 1 ? 'verso' : 'versos'}`}
                 onClick={() => setPaneModule('commentary', item.module)}
               >
                 <TituloTraducido text={shortName(item.module)} lang={modulesByName.get(item.module)?.lang} />
@@ -885,10 +912,10 @@ export function StudyView() {
           onKeyDown={(e) => e.key === 'Enter' && jump()}
         />
         <button className="btn small ghost" onClick={() => goChapter(-1)} title={t('study.prevChapter')}>
-          �
+          ‹
         </button>
         <button className="btn small ghost" onClick={() => goChapter(1)} title={t('study.nextChapter')}>
-          �
+          ›
         </button>
         <button className="btn primary small" onClick={() => void sendPassage()}>
           {t('study.sendToEditor')}
