@@ -74,7 +74,7 @@ export function AtlasView() {
   const [clasicos, setClasicos] = useState(false)
   const [clasicoSel, setClasicoSel] = useState<LugarClasico | null>(null)
   const [seleccion, setSeleccion] = useState<LugarAtlas | null>(null)
-  const [respaldo, setRespaldo] = useState(false)
+  const [relieve, setRelieve] = useState(false)
   const [vista, setVista] = useState(VISTA_INICIAL)
   const svgRef = useRef<SVGSVGElement>(null)
   const arrastre = useRef<{ x: number; y: number; lon: number; lat: number; activo: boolean } | null>(null)
@@ -228,7 +228,7 @@ export function AtlasView() {
       const [x, y] = proyecta(lugar.lon, lugar.lat)
       if (x < -20 || x > 820 || y < -20 || y > 620) continue
       const activo = seleccion?.nombre === lugar.nombre
-      const querer = activo || vista.escala > 90 || lugar.refs.length >= 2
+      const querer = activo || vista.escala > 120 || lugar.refs.length >= 3
       if (!querer) continue
       const fontSize = activo ? Math.max(12, vista.escala * 0.05) : Math.max(9, vista.escala * 0.03)
       const w = lugar.nombre.length * fontSize * 0.55
@@ -279,6 +279,13 @@ export function AtlasView() {
         >
           {t('atlas.clasicos')}
         </button>
+        <button
+          className={`btn small ${relieve ? '' : 'ghost'}`}
+          aria-pressed={relieve}
+          onClick={() => setRelieve((v) => !v)}
+        >
+          {t('atlas.relieve')}
+        </button>
         <button className="btn small ghost" onClick={() => { setVista(VISTA_INICIAL); setSeleccion(null); setClasicoSel(null) }}>
           {t('atlas.recentrar')}
         </button>
@@ -288,7 +295,7 @@ export function AtlasView() {
           <svg
             ref={svgRef}
             viewBox="0 0 800 600"
-            style={{ width: '100%', height: '100%', background: '#aad3df', display: 'block', cursor: arrastre.current ? 'grabbing' : 'grab', touchAction: 'none' }}
+            style={{ width: '100%', height: '100%', background: '#d7e4ec', display: 'block', cursor: arrastre.current ? 'grabbing' : 'grab', touchAction: 'none' }}
             role="img"
             aria-label={t('atlas.titulo')}
             onPointerDown={alPunteroAbajo}
@@ -302,46 +309,40 @@ export function AtlasView() {
               zoomEn(1.9, px, py)
             }}
           >
-            {/* respaldo Natural Earth SOLO si las teselas de red no cargan:
-             * con internet el mapa real cubre todo (las rectas falsas de la
-             * capa vectorial no se ven) */}
-            {respaldo && (
-              <g fill="#f2efe9" stroke="#d9d4c8" strokeWidth="0.5">
-                {ATLAS_TIERRA.map((anillo, i) => (
-                  <polygon key={i} points={CAMINO(anillo, proyecta) + ' Z'} />
-                ))}
-              </g>
-            )}
-            {respaldo && (
-              <g fill="#aad3df" stroke="#8fbcd4" strokeWidth="0.5">
-                {ATLAS_LAGOS.map((anillo, i) => (
-                  <polygon key={i} points={CAMINO(anillo, proyecta) + ' Z'} />
-                ))}
-              </g>
-            )}
-            {respaldo && (
-              <g fill="none" stroke="#8fbcd4" strokeLinecap="round" strokeWidth="0.8">
-                {ATLAS_RIOS.map((anillo, i) => (
-                  <path key={i} d={CAMINO(anillo, proyecta)} />
-                ))}
-              </g>
-            )}
-            <g>
-              {teselas.map((tesela) => (
-                <image
-                  key={tesela.key}
-                  onLoad={() => setRespaldo(false)}
-                  onError={() => setRespaldo(true)}
-                  href={tesela.href}
-                  x={tesela.x}
-                  y={tesela.y}
-                  width={tesela.w}
-                  height={tesela.w}
-                  preserveAspectRatio="xMidYMid slice"
-                  style={{ pointerEvents: 'none', filter: 'sepia(0.3) saturate(0.85)' }}
-                />
+            {/* base cartografica limpia: pergamina sobre mar pálido, ríos
+             * delgados — la tinta mínima del atlas del pasado. Las teselas
+             * de relieve solo entran con el toggle. */}
+            <g fill="#f4edda" stroke="#d8cdb0" strokeWidth="0.6">
+              {ATLAS_TIERRA.map((anillo, i) => (
+                <polygon key={i} points={CAMINO(anillo, proyecta) + ' Z'} />
               ))}
             </g>
+            <g fill="#d7e4ec" stroke="#b6cdd9" strokeWidth="0.5">
+              {ATLAS_LAGOS.map((anillo, i) => (
+                <polygon key={i} points={CAMINO(anillo, proyecta) + ' Z'} />
+              ))}
+            </g>
+            <g fill="none" stroke="#b6cdd9" strokeLinecap="round" strokeWidth="0.7">
+              {ATLAS_RIOS.map((anillo, i) => (
+                <path key={i} d={CAMINO(anillo, proyecta)} />
+              ))}
+            </g>
+            {relieve && (
+              <g>
+                {teselas.map((tesela) => (
+                  <image
+                    key={tesela.key}
+                    href={tesela.href}
+                    x={tesela.x}
+                    y={tesela.y}
+                    width={tesela.w}
+                    height={tesela.w}
+                    preserveAspectRatio="xMidYMid slice"
+                    style={{ pointerEvents: 'none', opacity: 0.9 }}
+                  />
+                ))}
+              </g>
+            )}
             {clasicosVisibles.map((lugar) => {
               const [x, y] = proyecta(lugar.lon, lugar.lat)
               if (x < -20 || x > 820 || y < -20 || y > 620) return null
@@ -370,10 +371,10 @@ export function AtlasView() {
                   <circle
                     cx={x}
                     cy={y}
-                    r={activo ? 7 : Math.max(3.4, Math.min(6, vista.escala * 0.012))}
+                    r={activo ? 7 : Math.max(2.8, Math.min(5, vista.escala * 0.01))}
                     fill={lugar.probable ? '#c9a08a' : '#b4531f'}
                     stroke={activo ? '#7a3a12' : '#fff'}
-                    strokeWidth={activo ? 2 : 1}
+                    strokeWidth={activo ? 2 : 0.6}
                   />
                 </g>
               )
@@ -397,9 +398,11 @@ export function AtlasView() {
                 </text>
               )
             })}
-            <text x={798} y={596} fontSize={9} textAnchor="end" fill="#333" opacity={0.8} style={{ pointerEvents: 'none' }}>
-              Mapas © Esri · Lugares: OpenBible.info (CC BY)
-            </text>
+            {relieve && (
+              <text x={798} y={596} fontSize={9} textAnchor="end" fill="#333" opacity={0.8} style={{ pointerEvents: 'none' }}>
+                Relieve © Esri · Lugares: OpenBible.info (CC BY) · Clásicos: Pleiades (CC BY)
+              </text>
+            )}
           </svg>
           <div style={{ position: 'absolute', left: 14, bottom: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
             <button className="btn small" style={{ width: 34 }} aria-label="+" onClick={(e) => { e.stopPropagation(); zoomEn(1.5) }}>

@@ -56,6 +56,7 @@
 'atlas.fuente': 'Fuente: OpenBible.info Bible Geocoding (CC BY 4.0). Las ubicaciones probables no están confirmadas arqueológicamente.',
   'atlas.clasicos': 'Mundo clásico',
   'atlas.epocas': 'Épocas',
+  'atlas.relieve': 'Relieve real',
 'atlas.intro': 'Busca un lugar bíblico o haz clic en el mapa. Cada ficha enlaza al pasaje y al diccionario arqueológico del Estudio.',
   'lexis.griego': 'Griego (NT)',
   'lexis.hebreo': 'Hebreo (AT)',

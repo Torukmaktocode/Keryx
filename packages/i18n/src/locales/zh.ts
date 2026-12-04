@@ -58,6 +58,7 @@ export const zh: Record<TranslationKey, string> = {
 'atlas.fuente': '来源：OpenBible.info Bible Geocoding（CC BY 4.0）。可能位置未经考古确认。',
   'atlas.clasicos': '古典世界',
   'atlas.epocas': '时期',
+  'atlas.relieve': '真实地形',
 'atlas.intro': '搜索圣经地点或点击地图。每张卡片都链接到经文和研读的考古词典。',
   'lexis.griego': '希腊语（新约）',
   'lexis.hebreo': '希伯来语（旧约）',

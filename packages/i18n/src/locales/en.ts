@@ -58,6 +58,7 @@ export const en: Record<TranslationKey, string> = {
 'atlas.fuente': 'Source: OpenBible.info Bible Geocoding (CC BY 4.0). Probable locations are not archaeologically confirmed.',
   'atlas.clasicos': 'Classical world',
   'atlas.epocas': 'Periods',
+  'atlas.relieve': 'Real relief',
 'atlas.intro': 'Search a biblical place or click the map. Each card links to the passage and the Study archaeological dictionary.',
   'lexis.griego': 'Greek (NT)',
   'lexis.hebreo': 'Hebrew (OT)',
