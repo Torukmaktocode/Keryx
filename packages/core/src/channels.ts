@@ -39,6 +39,13 @@ export const IPC = {
   lexisCollocations: 'lexis:collocations',
   lexisTokens: 'lexis:tokens',
 
+  atlasTodo: 'atlas:todo',
+  atlasSearch: 'atlas:search',
+  atlasPlace: 'atlas:place',
+  atlasPasaje: 'atlas:pasaje',
+  atlasCercanos: 'atlas:cercanos',
+  atlasRegion: 'atlas:region',
+
   documentsList: 'documents:list',
   documentsGet: 'documents:get',
   documentsSave: 'documents:save',

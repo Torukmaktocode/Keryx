@@ -4,6 +4,7 @@ import { dirname } from 'node:path'
 import { DEFAULT_SETTINGS, type AppSettings, type Document, type DocumentMeta } from '@keryx/core'
 
 export { DEFAULT_SETTINGS }
+export { AtlasStore } from './atlas'
 
 interface StoreShape {
   version: number

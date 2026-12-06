@@ -55,6 +55,7 @@ import { licencia } from './licencia-puente'
 import { comunidadPublicar, comunidadLista, comunidadObtener } from './comunidad'
 import { comunidadLike, comunidadComentar, comunidadComentarios, comunidadSeguir, comunidadSeguidores } from './comunidad'
 import { oracionPublicar, oracionLista, oracionLlamita, oracionResponder, oracionComentar, oracionComentarios } from './oracion'
+import { registrarAtlasIpc } from './atlas'
 
 type Handler = (args: unknown[]) => Promise<unknown> | unknown
 
@@ -110,6 +111,8 @@ export async function registerIpc(
 
   const currentWindow = (): BrowserWindow | null =>
     BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null
+
+  registrarAtlasIpc(register, app.getPath('userData'))
 
   register(IPC.appVersion, () => app.getVersion())
   register(IPC.appPlatform, () => process.platform)

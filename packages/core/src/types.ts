@@ -196,6 +196,19 @@ export interface AppSettings {
   study: StudyLayout
   /** Plantillas propias del usuario definidas en la vista Plantillas. */
   templates: TemplatesSettings
+  /** Estado del Atlas Bíblico (vista, estilo, capas, historial). */
+  atlas?: AtlasVista
+}
+
+/** Estado persistido del Atlas: posición, estilo de mapa y capas activas. */
+export interface AtlasVista {
+  lon?: number
+  lat?: number
+  zoom?: number
+  estilo?: 'clasico' | 'relieve' | 'satelite' | 'minimalista'
+  capas?: Record<string, boolean>
+  panelAbierto?: boolean
+  historial?: string[]
 }
 
 export interface TemplatesSettings {

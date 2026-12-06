@@ -25,7 +25,9 @@ import type {
   EstadoModelosTraductor,
   SermónComunidadResumen,
   SermónComunidadCompleto,
-  OraciónResumen
+  OraciónResumen,
+  AtlasResultado,
+  LugarDetalle
 } from '@keryx/core'
 import type { EstadoActual, LicenciaError } from '@keryx/core/licencia'
 
@@ -274,5 +276,17 @@ export const api = {
       if (!rta.ok || !rta.data) return { error: rta.error ?? 'Error desconocido', codigo: 'red' }
       return rta.data
     }
+  },
+  atlas: {
+    todo: async (req?: { testamento?: 'all' | 'ot' | 'nt'; soloConfirmados?: boolean }): Promise<LugarDetalle[]> =>
+      unwrap(raw.atlas.todo(req ?? {})),
+    buscar: async (req: { q: string; testamento?: 'all' | 'ot' | 'nt'; limite?: number }): Promise<AtlasResultado[]> =>
+      unwrap(raw.atlas.buscar(req)),
+    lugar: async (id: string): Promise<LugarDetalle | null> => unwrap(raw.atlas.lugar({ id })),
+    pasaje: async (libro: string, capitulo?: number): Promise<LugarDetalle[]> =>
+      unwrap(raw.atlas.pasaje({ libro, capitulo })),
+    cercanos: async (req: { id?: string; lon?: number; lat?: number; km?: number; limite?: number }): Promise<AtlasResultado[]> =>
+      unwrap(raw.atlas.cercanos(req)),
+    region: async (region: string): Promise<AtlasResultado[]> => unwrap(raw.atlas.region({ region }))
   }
 }

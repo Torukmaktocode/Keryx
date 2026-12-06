@@ -8,7 +8,7 @@ import { de } from './locales/de'
 import { zh } from './locales/zh'
 import { LOCALES, type Locale, type TranslationKey } from './types'
 
-const DICTS: Record<Locale, Record<TranslationKey, string>> = { es, en, pt, it, fr, de, zh }
+const DICTS: Record<Locale, Partial<Record<TranslationKey, string>>> = { es, en, pt, it, fr, de, zh }
 
 export interface I18nValue {
   locale: Locale

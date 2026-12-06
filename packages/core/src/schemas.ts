@@ -183,6 +183,17 @@ export const settingsPatchSchema = z.object({
   lastRead: z
     .object({ book: z.string().min(1), chapter: z.number().int().positive() })
     .optional(),
+  atlas: z
+    .object({
+      lon: z.number().min(-180).max(180).optional(),
+      lat: z.number().min(-85).max(85).optional(),
+      zoom: z.number().min(1).max(18).optional(),
+      estilo: z.enum(['clasico', 'relieve', 'satelite', 'minimalista']).optional(),
+      capas: z.record(z.string(), z.boolean()).optional(),
+      panelAbierto: z.boolean().optional(),
+      historial: z.array(z.string().max(120)).max(12).optional()
+    })
+    .optional(),
   deepSermon: z.boolean().optional(),
   translateLocale: z
     .string()
@@ -366,6 +377,45 @@ export const lexisTokensSchema = z.object({
   book: z.string().min(1).max(8),
   chapter: z.number().int().positive()
 })
+
+export const atlasTodoSchema = z.object({
+  testamento: z.enum(['all', 'ot', 'nt']).optional(),
+  soloConfirmados: z.boolean().optional()
+})
+
+export const atlasSearchSchema = z.object({
+  q: z.string().min(1).max(80),
+  testamento: z.enum(['all', 'ot', 'nt']).optional(),
+  limite: z.number().int().positive().max(24).optional()
+})
+
+export const atlasPlaceSchema = z.object({
+  id: z.string().min(1).max(80)
+})
+
+export const atlasPasajeSchema = z.object({
+  libro: z.string().min(1).max(8),
+  capitulo: z.number().int().positive().max(150).optional()
+})
+
+export const atlasCercanosSchema = z.object({
+  id: z.string().min(1).max(80).optional(),
+  lon: z.number().min(-180).max(180).optional(),
+  lat: z.number().min(-85).max(85).optional(),
+  km: z.number().positive().max(1500).optional(),
+  limite: z.number().int().positive().max(24).optional()
+})
+
+export const atlasRegionSchema = z.object({
+  region: z.string().min(1).max(80)
+})
+
+export type AtlasTodoInput = z.infer<typeof atlasTodoSchema>
+export type AtlasSearchInput = z.infer<typeof atlasSearchSchema>
+export type AtlasPlaceInput = z.infer<typeof atlasPlaceSchema>
+export type AtlasPasajeInput = z.infer<typeof atlasPasajeSchema>
+export type AtlasCercanosInput = z.infer<typeof atlasCercanosSchema>
+export type AtlasRegionInput = z.infer<typeof atlasRegionSchema>
 
 export type DictLookupInput = z.infer<typeof dictLookupSchema>
 export type LexisSearchInput = z.infer<typeof lexisSearchSchema>

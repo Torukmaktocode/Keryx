@@ -1,6 +1,6 @@
 ﻿import type { TranslationKey } from '../types'
 
-export const it: Record<TranslationKey, string> = {
+export const it: Partial<Record<TranslationKey, string>> = {
   'brand.tagline': 'studio',
 
   'reader.compareCount': 'Bibbie a confronto',
@@ -51,14 +51,10 @@ export const it: Record<TranslationKey, string> = {
 'atlas.soloConfirmados': 'Solo confermati',
 'atlas.soloConfirmadosHint': 'Nasconde le località probabili non confermate dall\'archeologia',
 'atlas.recentrar': 'Ricentra',
-'atlas.probable': 'località probabile',
 'atlas.pasajes': 'Passi',
 'atlas.abrirEstudio': 'Apri nello Studio',
-'atlas.verArqueologia': 'Vedi nello Studio (dizionario)',
 'atlas.fuente': 'Fonte: OpenBible.info Bible Geocoding (CC BY 4.0). Le località probabili non sono confermate archeologicamente.',
   'atlas.clasicos': 'Mondo antico',
-  'atlas.epocas': 'Periodi',
-  'atlas.relieve': 'Rilievo reale',
 'atlas.intro': 'Cerca un luogo biblico o clicca sulla mappa. Ogni scheda collega al passo e al dizionario archeologico.',
   'lexis.griego': 'Greco (NT)',
   'lexis.hebreo': 'Ebraico (AT)',

@@ -107,6 +107,14 @@ const api: KeryxApi = {
     responder: (args) => invoke(IPC.oracionResponder, args),
     comentar: (args) => invoke(IPC.oracionComentar, args),
     comentarios: (args) => invoke(IPC.oracionComentarios, args)
+  },
+  atlas: {
+    todo: (req) => invoke(IPC.atlasTodo, req ?? {}),
+    buscar: (req) => invoke(IPC.atlasSearch, req),
+    lugar: (req) => invoke(IPC.atlasPlace, req),
+    pasaje: (req) => invoke(IPC.atlasPasaje, req),
+    cercanos: (req) => invoke(IPC.atlasCercanos, req),
+    region: (req) => invoke(IPC.atlasRegion, req)
   }
 }
 

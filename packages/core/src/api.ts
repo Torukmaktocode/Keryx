@@ -18,6 +18,12 @@ import type {
 import type { EstadoActual, LicenciaError } from './licencia'
 import type { SermónComunidadCompleto, SermónComunidadResumen, OraciónResumen, ComentarioComunidad } from './types'
 import type {
+  AtlasCercanosInput,
+  AtlasPasajeInput,
+  AtlasPlaceInput,
+  AtlasRegionInput,
+  AtlasSearchInput,
+  AtlasTodoInput,
   CoalicionItem,
   CoalicionRequest,
   GlosarioPar,
@@ -32,6 +38,7 @@ import type {
   TranslateRequestInput,
   VersoBatchInput
 } from './schemas'
+import type { AtlasResultado, LugarDetalle } from './atlas-indice'
 import type { LexisSearchResult, LexisVersoTokens } from './types'
 
 export interface EngineInfo {
@@ -162,6 +169,14 @@ export interface KeryxApi {
   ai: {
     chat(req: AiChatRequest): Promise<Result<AiChatResult>>
     status(): Promise<Result<AiStatus>>
+  }
+  atlas: {
+    todo(req: AtlasTodoInput): Promise<Result<LugarDetalle[]>>
+    buscar(req: AtlasSearchInput): Promise<Result<AtlasResultado[]>>
+    lugar(req: AtlasPlaceInput): Promise<Result<LugarDetalle | null>>
+    pasaje(req: AtlasPasajeInput): Promise<Result<LugarDetalle[]>>
+    cercanos(req: AtlasCercanosInput): Promise<Result<AtlasResultado[]>>
+    region(req: AtlasRegionInput): Promise<Result<AtlasResultado[]>>
   }
   licencia: {
     estado(): Promise<Result<EstadoActual>>

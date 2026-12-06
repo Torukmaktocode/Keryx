@@ -1,6 +1,6 @@
 ﻿import type { TranslationKey } from '../types'
 
-export const zh: Record<TranslationKey, string> = {
+export const zh: Partial<Record<TranslationKey, string>> = {
   'brand.tagline': '研经',
 
   'reader.compareCount': '对照的圣经',
@@ -51,14 +51,10 @@ export const zh: Record<TranslationKey, string> = {
 'atlas.soloConfirmados': '仅已确认',
 'atlas.soloConfirmadosHint': '隐藏未经考古确认的可能位置',
 'atlas.recentrar': '重新居中',
-'atlas.probable': '可能位置',
 'atlas.pasajes': '经文',
 'atlas.abrirEstudio': '在研读中打开',
-'atlas.verArqueologia': '在研读中查看（词典）',
 'atlas.fuente': '来源：OpenBible.info Bible Geocoding（CC BY 4.0）。可能位置未经考古确认。',
   'atlas.clasicos': '古典世界',
-  'atlas.epocas': '时期',
-  'atlas.relieve': '真实地形',
 'atlas.intro': '搜索圣经地点或点击地图。每张卡片都链接到经文和研读的考古词典。',
   'lexis.griego': '希腊语（新约）',
   'lexis.hebreo': '希伯来语（旧约）',
