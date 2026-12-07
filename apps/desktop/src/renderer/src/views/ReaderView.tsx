@@ -46,19 +46,19 @@ const NVI: RegExp[][] = [[/nueva version internacional/i]]
 const NTV: RegExp[][] = [[/traduccion viviente/i], [/nueva version internacional/i]]
 const AMPLIADA: RegExp[][] = [[/amplificada/i]]
 
+/* Originales reales (hebreo OT / griego NT): por orden de preferencia.
+ * La 'Septuaginta' y la 'Peshitta' espanolas son traducciones, no originales;
+ * 'NT Biblia Griega Septuaginta' tambien es traduccion (por eso NO va aqui). */
 const ORIGINAL_OT: RegExp[][] = [
   [/hebraica stuttgart/i],
-  [/transliterated hot/i],
-  [/septuaginta/i],
-  [/peshitta/i]
+  [/transliterated hot/i]
 ]
 
 const ORIGINAL_NT: RegExp[][] = [
   [/interlineal/i],
-  [/biblia textual/i],
-  [/septuaginta/i],
+  [/nt griego/i],
   [/textus/i],
-  [/hebraica stuttgart/i]
+  [/transliterated hot/i]
 ]
 
 export const expertPlan = (count: number, baseName: string, testament: 'OT' | 'NT'): RegExp[][][] => {
@@ -69,7 +69,9 @@ export const expertPlan = (count: number, baseName: string, testament: 'OT' | 'N
 }
 
 /** La ÚLTIMA columna de 6 es SIEMPRE griego o hebreo (interlineal NT / BHS-LXX OT):
- *  dato que no depende del idioma de plataforma. */
+ *  dato que no depende del idioma de plataforma. Los slots se evalúan EN ORDEN de
+ *  preferencia (BHS antes que LXX en el AT) para que el orden de la biblioteca
+ *  (que prioriza el idioma de plataforma) no elija mal: la LXX 'NT' solo cubre NT. */
 const moduloOriginalDe = (
   bibleModules: SwordModule[],
   used: Set<string>,
@@ -77,17 +79,18 @@ const moduloOriginalDe = (
   testament: 'OT' | 'NT'
 ): SwordModule | undefined => {
   const slots = testament === 'OT' ? ORIGINAL_OT : ORIGINAL_NT
-  return (
-    bibleModules.find(
+  for (const alternatives of slots) {
+    const found = bibleModules.find(
       (m) =>
         m.profile === 'original' &&
-        slots.some((alternatives) => alternatives.some((re) => re.test(m.name))) &&
+        alternatives.some((re) => re.test(m.name)) &&
         !used.has(m.name) &&
         m.name !== selectedModule
-    ) ??
-    bibleModules.find(
-      (m) => m.profile === 'original' && !used.has(m.name) && m.name !== selectedModule
     )
+    if (found) return found
+  }
+  return bibleModules.find(
+    (m) => m.profile === 'original' && !used.has(m.name) && m.name !== selectedModule
   )
 }
 
@@ -107,6 +110,7 @@ const cleanVerseHtml = (html: string): string =>
 export function ReaderView() {
   const { t, locale } = useI18n()
   const modules = useAppStore((s) => s.modules)
+  const modulesByName = useMemo(() => new Map(modules.map((m) => [m.name, m])), [modules])
   const selectedModule = useAppStore((s) => s.selectedModule)
   const setSelectedModule = useAppStore((s) => s.setSelectedModule)
   const navBook = useAppStore((s) => s.navBook)
@@ -356,6 +360,39 @@ export function ReaderView() {
     if (changed) setColModules(next)
   }, [currentBook.testament, compare])
 
+  /* Regla dura: con 6 columnas, la ULTIMA es SIEMPRE griego o hebreo
+   * (interlineal NT / BHS-LXX OT) y siempre del testamento del libro abierto.
+   * Cubre el caso de la columna manual no-original y cualquier transicion
+   * (compareCount, testament) que deje la columna 6 con una biblia corriente. */
+  useEffect(() => {
+    if (!compare || compareCount !== 6) return
+    if (colModules.length < 6) return
+    const last = colModules[5]
+    const lastMod = modulesByName.get(last)
+    const slots = currentBook.testament === 'OT' ? ORIGINAL_OT : ORIGINAL_NT
+    const correcto =
+      lastMod &&
+      lastMod.profile === 'original' &&
+      slots.some((alternatives) => alternatives.some((re) => re.test(lastMod.name)))
+    if (correcto) return
+    const usados = new Set(colModules.slice(0, 5))
+    const original = moduloOriginalDe(bibleModules, usados, selectedModule, currentBook.testament)
+    if (!original || original.name === last) return
+    const next = colModules.slice()
+    next[5] = original.name
+    setColModules(next)
+    reflowChapter([original.name])
+  }, [
+    compare,
+    compareCount,
+    currentBook.testament,
+    currentBook.code,
+    colModules,
+    bibleModules,
+    selectedModule,
+    modulesByName
+  ])
+
   useEffect(() => {
     if (compare) setAligned(false)
   }, [compare, compareCount])
@@ -394,6 +431,22 @@ export function ReaderView() {
   }
 
   const setColModule = (index: number, name: string): void => {
+    /* la columna 6 con 6 columnas solo acepta originales (griego/hebreo):
+     * una eleccion corriente cae al interlineal/BHS del testamento abierto */
+    if (compare && compareCount === 6 && index === 5) {
+      const mod = modulesByName.get(name)
+      const slots = currentBook.testament === 'OT' ? ORIGINAL_OT : ORIGINAL_NT
+      const valido = mod && mod.profile === 'original' && slots.some((alts) => alts.some((re) => re.test(mod.name)))
+      if (!valido) {
+        const original = moduloOriginalDe(
+          bibleModules,
+          new Set(colModules.slice(0, 5)),
+          selectedModule,
+          currentBook.testament
+        )
+        if (original) name = original.name
+      }
+    }
     setColModules((prev) => {
       const next = [...prev]
       next[index] = name
@@ -435,7 +488,6 @@ export function ReaderView() {
     )
   }
 
-  const modulesByName = useMemo(() => new Map(modules.map((m) => [m.name, m])), [modules])
   const translateLocale = useAppStore((s) => s.settings.translateLocale)
 
   // Precarga del capitulo por lote: 1 llamada por idioma, la cache LRU

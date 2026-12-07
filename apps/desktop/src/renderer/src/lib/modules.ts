@@ -35,11 +35,14 @@ export function conPrioridadIdioma<T extends SwordModule>(mods: T[], idioma?: st
   })
 }
 
-/** Perfil de traduccion segun el enfoque que usan los biblistas evangelicos para comparar. */
+/** Perfil de traduccion segun el enfoque que usan los biblistas evangelicos para comparar.
+ * OJO: 'original' = texto en lengua original real (hebreo/griego). Las traducciones
+ * que mencionan la fuente en su nombre (Peshitta en espanol, Septuaginta en espanol,
+ * Vulgate, 'Traduccion del Griego Original') NO son originales. */
 export function moduleProfile(name: string): TranslationProfile | null {
   if (
     /interlineal/i.test(name) ||
-    /septuaginta|vulgate|peshitta|textus|hebraica|stuttgart|bizantino|nestle|westcott|tischendorf|griego|transliterated hot/i.test(name)
+    /textus|hebraica|stuttgart|bizantino|nestle|westcott|tischendorf|transliterated hot|nt griego\b/i.test(name)
   ) {
     return 'original'
   }

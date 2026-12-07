@@ -41,6 +41,24 @@ const PANE_KINDS: StudyPaneKind[] = ['bible', 'commentary', 'dictionary', 'book'
 
 const stripTags = (value: string): string => value.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
 
+/** Distancia de edicion (Levenshtein) para tolerar variantes de ortografia
+ * entre la Biblia y los diccionarios (Abrahao/Abraao, Christo/Cristo). */
+function levEdicion(a: string, b: string): number {
+  if (Math.abs(a.length - b.length) > 2) return 99
+  const prev = new Array(b.length + 1)
+  for (let j = 0; j <= b.length; j++) prev[j] = j
+  for (let i = 1; i <= a.length; i++) {
+    let diag = prev[0]
+    prev[0] = i
+    for (let j = 1; j <= b.length; j++) {
+      const temp = prev[j]
+      prev[j] = Math.min(prev[j] + 1, prev[j - 1] + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1))
+      diag = temp
+    }
+  }
+  return prev[b.length]
+}
+
 /** Modulo efectivo: preferencia del layout si existe; si no, el primero disponible. */
 function effective(list: { name: string }[], wanted: string | undefined): string {
   if (wanted && list.some((m) => m.name === wanted)) return wanted
@@ -514,21 +532,38 @@ export function StudyView() {
           .normalize('NFD')
           .replace(/\p{Diacritic}/gu, '')
           .trim()
-        const puntuar = (topic: string): number => {
+        const puntuar = (topic: string): { score: number; lev: number } => {
           const t = topic
             .toUpperCase()
             .normalize('NFD')
             .replace(/\p{Diacritic}/gu, '')
-          if (t === q) return 0
-          if (t.startsWith(q)) return 1
-          if (t.split(/[^A-Z0-9]+/).some((w) => w.startsWith(q))) return 2
-          if (t.includes(q)) return 3
-          return -1
+          if (t === q) return { score: 0, lev: 0 }
+          if (t.startsWith(q)) return { score: 1, lev: 0 }
+          if (t.split(/[^A-Z0-9]+/).some((w) => w.startsWith(q))) return { score: 2, lev: 0 }
+          if (t.includes(q)) return { score: 3, lev: 0 }
+          // Tolerancia a variantes de ortografia entre Biblias y diccionarios:
+          // Almeida 1911 "Abrahão/Christo/Josaphat" vs moderno "Abraão/Cristo/Josafá".
+          // Normalizacion arcaica (H muda, PH->F) + distancia de edicion pequena.
+          const tolerancia = q.length >= 6 ? 2 : q.length >= 4 ? 1 : 0
+          if (tolerancia > 0) {
+            const arcaico = (s: string): string => s.replace(/PH/g, 'F').replace(/H/g, '')
+            const ta = arcaico(t)
+            const qa = arcaico(q)
+            const d = levEdicion(ta, qa)
+            if (d <= tolerancia) return { score: 4, lev: d }
+            const palabra = ta
+              .split(/[^A-Z0-9]+/)
+              .filter((w) => w.length >= 4)
+              .map((w) => levEdicion(w, qa))
+              .sort((x, y) => x - y)[0]
+            if (palabra !== undefined && palabra <= tolerancia) return { score: 5, lev: palabra }
+          }
+          return { score: -1, lev: 99 }
         }
         const parecidas = lista
-          .map((e) => ({ topic: e.topic, score: puntuar(e.topic) }))
+          .map((e) => ({ topic: e.topic, ...puntuar(e.topic) }))
           .filter((e) => e.score >= 0)
-          .sort((a, b) => a.score - b.score || a.topic.localeCompare(b.topic))
+          .sort((a, b) => a.score - b.score || a.lev - b.lev || a.topic.localeCompare(b.topic))
         if (parecidas.length) {
           entry = await api.dict.lookup({ module: dictModule, key: parecidas[0].topic })
           setDictCercanas(parecidas.slice(1, 9).map((e) => e.topic))

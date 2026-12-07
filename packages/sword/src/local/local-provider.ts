@@ -56,6 +56,7 @@ export class LocalSwordProvider implements SwordProvider {
 
   private readonly confs = new Map<string, ModuleConf>()
   private readonly textModules = new Map<string, ZTextModule>()
+  private readonly comModules = new Map<string, ZTextModule>()
   private readonly ldModules = new Map<string, RawLdModule | ZLdModule>()
   private slotLookup: Map<string, { book: string; chapter: number; verse: number }> | null = null
   private readonly chapterCache = new Map<string, Verse[]>()
@@ -74,6 +75,8 @@ export class LocalSwordProvider implements SwordProvider {
   refresh(): void {
     this.confs.clear()
     this.textModules.clear()
+    this.comModules.clear()
+    this.comIndex.clear()
     this.ldModules.clear()
     this.chapterCache.clear()
     this.dictCache.clear()
@@ -105,6 +108,59 @@ export class LocalSwordProvider implements SwordProvider {
       this.ldModules.set(conf.name, module)
     }
     return module
+  }
+
+  /** Comentarios comprimidos (zCom / zCom4): mismo formato de bloques que zText. */
+  private comModule(conf: ModuleConf): ZTextModule {
+    let module = this.comModules.get(conf.name)
+    if (!module) {
+      module = new ZTextModule(
+        conf.moduleDir,
+        conf.cipherKey,
+        conf.compressType,
+        conf.driver === 'zCom4' ? 12 : 10
+      )
+      this.comModules.set(conf.name, module)
+    }
+    return module
+  }
+
+  /** Indice de comentarios OSIS (zCom): entries con annotateRef="Libro.C.V[-...]"
+   * agrupados por libro, capitulo y verso inicial. Construccion perezosa. */
+  private readonly comIndex = new Map<string, Map<string, Map<number, Map<number, { verseTo: number; raw: string }>>>>()
+
+  private indiceComentario(
+    conf: ModuleConf
+  ): Map<string, Map<number, Map<number, { verseTo: number; raw: string }>>> {
+    let indice = this.comIndex.get(conf.name)
+    if (indice) return indice
+    indice = new Map()
+    const reader = this.comModule(conf)
+    for (const testament of [1, 2] as const) {
+      for (const { text: raw } of reader.iterateVerses(testament)) {
+        const match = raw.match(/annotateRef="([A-Za-z0-9]+)\.(\d+)\.(\d+)(?:-([A-Za-z0-9]+)\.(\d+)\.(\d+))?"/)
+        if (!match) continue
+        const canonical = resolveBook(match[1])
+        if (!canonical) continue
+        const chapter = Number(match[2])
+        const verse = Number(match[3])
+        const verseTo = match[5] ? Number(match[5]) : verse
+        let porCapitulo = indice.get(canonical.code)
+        if (!porCapitulo) {
+          porCapitulo = new Map()
+          indice.set(canonical.code, porCapitulo)
+        }
+        let bookMap = porCapitulo.get(chapter)
+        if (!bookMap) {
+          bookMap = new Map()
+          porCapitulo.set(chapter, bookMap)
+        }
+        const previa = bookMap.get(verse)
+        if (!previa || previa.raw.length < raw.length) bookMap.set(verse, { verseTo, raw })
+      }
+    }
+    this.comIndex.set(conf.name, indice)
+    return indice
   }
 
   private toSwordModule(conf: ModuleConf): SwordModule {
@@ -224,12 +280,61 @@ export class LocalSwordProvider implements SwordProvider {
     chapter: number,
     verse: number
   ): Promise<Verse | null> {
+    const conf = this.confs.get(module)
+    if (conf && conf.category === 'Commentary' && (conf.driver === 'zCom' || conf.driver === 'zCom4')) {
+      const canonical = resolveBook(book)
+      if (!canonical) return null
+      const bookMap = this.indiceComentario(conf).get(canonical.code)?.get(chapter)
+      if (bookMap) {
+        // entrada que cubra el versiculo: la de inicio mas cercano por debajo
+        let elegida: { verseTo: number; raw: string } | null = null
+        let inicio = 0
+        for (const [from, entrada] of bookMap) {
+          if (from <= verse && entrada.verseTo >= verse && from >= inicio) {
+            elegida = entrada
+            inicio = from
+          }
+        }
+        if (elegida) {
+          const html = renderMarkup(conf.sourceType, elegida.raw)
+          const { text, heading } = splitHeading(html)
+          return { book: canonical.code, chapter, verse, text, heading }
+        }
+      }
+      // comentario por ordinal de verso (Barnes, etc.): entrada en el slot KJV
+      const slotInfo = verseSlot(canonical.code, chapter, verse)
+      if (!slotInfo) return null
+      const raw = this.comModule(conf).getVerse(slotInfo.testament, slotInfo.slot)
+      if (raw === null || raw === '') return null
+      const html = renderMarkup(conf.sourceType, raw)
+      const { text, heading } = splitHeading(html)
+      return { book: canonical.code, chapter, verse, text, heading }
+    }
     const list = await this.getChapter(module, book, chapter)
     return list.find((item) => item.verse === verse) ?? null
   }
 
-  async commentaryVerses(): Promise<number[]> {
-    return []
+  /** Versiculos con entrada de comentario en un modulo zCom (Kingcomments etc.). */
+  async commentaryVerses(module: string, book: string, chapter: number): Promise<number[]> {
+    const conf = this.confs.get(module)
+    if (!conf || conf.category !== 'Commentary' || (conf.driver !== 'zCom' && conf.driver !== 'zCom4')) {
+      return []
+    }
+    const canonical = resolveBook(book)
+    if (!canonical) return []
+    const bookMap = this.indiceComentario(conf).get(canonical.code)?.get(chapter)
+    if (bookMap && bookMap.size) return [...bookMap.keys()].sort((a, b) => a - b)
+    // comentarios por ordinal de verso (Barnes, etc.): escanea slots del capitulo
+    const reader = this.comModule(conf)
+    const count = chapterVerseCount(canonical.code, chapter)
+    const out: number[] = []
+    for (let verse = 1; verse <= count; verse++) {
+      const slotInfo = verseSlot(canonical.code, chapter, verse)
+      if (!slotInfo) continue
+      const raw = reader.getVerse(slotInfo.testament, slotInfo.slot)
+      if (raw && raw.trim() !== '') out.push(verse)
+    }
+    return out
   }
 
   async commentaryCoverage(): Promise<ModuleCoverage[]> {
