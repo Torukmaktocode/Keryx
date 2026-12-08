@@ -41,3 +41,7 @@ Python/
 
 .superpowers/
 
+
+# Textos SWORD preparados para empaquetar (los arma scripts/preparar-sword-lite.mjs)
+/apps/desktop/sword/
+

@@ -208,6 +208,25 @@ jobs:
           du -sh apps/desktop/biblioteca || true
           df -h /
 
+      - name: Restaura Biblias SWORD (textos) desde el release `datos`
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          mkdir -p "$GITHUB_WORKSPACE/datos"
+          if gh release view datos --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release download datos --repo "$GITHUB_REPOSITORY" --pattern 'sword-textos.tar.gz' --dir "$GITHUB_WORKSPACE/datos" --clobber || true
+          fi
+          if [ -f "$GITHUB_WORKSPACE/datos/sword-textos.tar.gz" ]; then
+            mkdir -p apps/desktop
+            tar -xzf "$GITHUB_WORKSPACE/datos/sword-textos.tar.gz" -C apps/desktop
+            rm -f "$GITHUB_WORKSPACE/datos/sword-textos.tar.gz"
+            du -sh apps/desktop/sword || true
+            df -h /
+          else
+            echo "AVISO: sin sword-textos en el release datos; DMG sin Biblias SWORD (solo e-Sword)."
+          fi
+
       - name: Restaura corpus Coalición desde el release `datos`
         if: ${{ inputs.incluir_coalicion }}
         env:
@@ -258,8 +277,8 @@ jobs:
       - name: Limpieza de datos (libera disco)
         if: ${{ always() }}
         run: |
-          chmod -R u+rwX apps/desktop/biblioteca apps/desktop/coalicion apps/desktop/dialectos apps/desktop/argos-preload 2>/dev/null || true
-          rm -rf apps/desktop/biblioteca apps/desktop/coalicion apps/desktop/dialectos apps/desktop/argos-preload "$GITHUB_WORKSPACE/datos" || true
+          chmod -R u+rwX apps/desktop/biblioteca apps/desktop/sword apps/desktop/coalicion apps/desktop/dialectos apps/desktop/argos-preload 2>/dev/null || true
+          rm -rf apps/desktop/biblioteca apps/desktop/sword apps/desktop/coalicion apps/desktop/dialectos apps/desktop/argos-preload "$GITHUB_WORKSPACE/datos" || true
           ls apps/desktop/dist/*.dmg || true
 
       - name: Humo del paquete (escaneo + Python + corpus + daemon Argos E2E)
@@ -305,11 +324,11 @@ jobs:
           # Cada DMG se parte con SU arquitectura en el nombre: el x64 es para
           # Mac Intel y el arm64 para Apple Silicon. El script "head -1" viejo
           # empaquetaba siempre el arm64 — inutil en Macs Intel.
-          if [ -f dist/Keryx-1.1.1.dmg ]; then
-            split -d -a 3 -b 1900M --numeric-suffixes=1 dist/Keryx-1.1.1.dmg dist/Keryx-full-x64.dmg.
+          if [ -f dist/Keryx-1.1.2.dmg ]; then
+            split -d -a 3 -b 1900M --numeric-suffixes=1 dist/Keryx-1.1.2.dmg dist/Keryx-full-x64.dmg.
           fi
-          if [ -f dist/Keryx-1.1.1-arm64.dmg ]; then
-            split -d -a 3 -b 1900M --numeric-suffixes=1 dist/Keryx-1.1.1-arm64.dmg dist/Keryx-full-arm64.dmg.
+          if [ -f dist/Keryx-1.1.2-arm64.dmg ]; then
+            split -d -a 3 -b 1900M --numeric-suffixes=1 dist/Keryx-1.1.2-arm64.dmg dist/Keryx-full-arm64.dmg.
           fi
           for ARCH in x64 arm64; do
             [ -f "dist/Keryx-full-$ARCH.dmg.001" ] || continue

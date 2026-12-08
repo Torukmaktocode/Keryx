@@ -64,6 +64,21 @@ if (existsSync(join(__dirname, 'biblioteca'))) {
   })
 }
 
+// Textos SWORD (Biblias en chino, ingles, frances, italiano, portugues y demas
+// lenguas): se acoplan al instalador para verse sin descargar nada aparte.
+// Solo mods.d + modules/texts (~140 MB); comentarios y lexicos de sword/ siguen
+// fuera. El origen se prepara curado en apps/desktop/sword: en CI Mac se restaura
+// de sword-textos.tar.gz (release datos); en Windows Lite lo arma
+// scripts/preparar-sword-lite.mjs antes de compilar.
+const swordSrc = join(__dirname, 'sword')
+if (liviano && existsSync(join(swordSrc, 'mods.d'))) {
+  extraResources.push({
+    from: swordSrc,
+    to: 'sword',
+    filter: ['mods.d/**/*', 'modules/texts/**/*']
+  })
+}
+
 if (existsSync(join(__dirname, 'coalicion'))) {
   extraResources.push({
     from: 'coalicion',
