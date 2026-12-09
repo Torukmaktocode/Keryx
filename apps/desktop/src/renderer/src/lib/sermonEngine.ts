@@ -27,8 +27,10 @@ export interface Punto {
   signal: string
   title: string
   evidence: string
-  /** Segunda pasada del comentario anclado: profundidad exegética del punto. */
+  /** Segunda pasada del comentario anclado: profundidad exegǸtica del punto. */
   profundidad: string
+  /** Desarrollo del punto en la voz del orador (sin datos nuevos). */
+  voz?: Slot
   bridge: Slot
 }
 
@@ -63,6 +65,8 @@ export interface SermonDocument {
   readonly ilustracion: string[]
   readonly consenso: string[]
   readonly aplicacion: readonly string[]
+  /** Aplicación redactada en la voz del orador (lente propia). */
+  readonly aplicacionVoz?: Slot
   readonly meditacion: Slot
   /** Aperturas citadas: cómo lo abrió Jesús y lo hablaron Sus apóstoles (0 tokens). */
   readonly aperturas: readonly string[]
@@ -220,6 +224,7 @@ export function buildSermonDocument(
       title,
       evidence,
       profundidad,
+      voz: slot('', undefined),
       bridge: slot('', undefined)
     }
   })
@@ -270,6 +275,7 @@ export function buildSermonDocument(
     ilustracion: entriesOf(dossier, 'ilustracion').slice(0, 3).map((entry) => shortEntry(entry, 750)),
     consenso: entriesOf(dossier, 'consenso').slice(0, 5),
     aplicacion: [...entriesOf(dossier, 'aplicacion').slice(0, 4).map((entry) => shortEntry(entry, 460))],
+    aplicacionVoz: slot('', undefined),
     meditacion: slot(meditationFallback, undefined),
     aperturas,
     cierre: {
@@ -279,7 +285,7 @@ export function buildSermonDocument(
           : gran) || 'Vuelve al texto central y repítelo a la congregación.',
       llamado: isNone
         ? 'Tu llamado de cierre: resume el mensaje en una frase y da la invitación concreta para esta semana.'
-        : `${persona.name}: ${personaClosingOf(persona)}`,
+        : `Cierra en tu voz de ${persona.name} con un llamado concreto: nombra lo que ${ref} pide y ofrece un paso medible para esta semana.`,
       bendicion: BENEDICCION
     },
     oracion: slot(oracionFallbackOf(ref), undefined),
@@ -297,11 +303,6 @@ export function personaDirectiveOf(persona: OradorInfo): string {
 function personaShapeOf(persona: OradorInfo): string {
   const mod = (globalThis as unknown as { __personaShape?: (p: OradorInfo) => string }).__personaShape
   return mod ? mod(persona) : 'expositiva'
-}
-
-function personaClosingOf(persona: OradorInfo): string {
-  const mod = (globalThis as unknown as { __personaClosing?: (p: OradorInfo) => string }).__personaClosing
-  return mod ? mod(persona) : ''
 }
 
 function oracionFallbackOf(ref: string): string {
@@ -331,7 +332,6 @@ export function renderSermon(doc: SermonDocument): string {
   }
 
   push(`# Sermón: ${doc.ref}`, '')
-  push(`> Voz: **${doc.orador}** — ${doc.voiceHeader} · Fuentes ancladas: **${doc.fuentes.length}** citas de **${new Set(doc.fuentes.map((f) => f.module)).size}** módulos.`, '')
 
   if (doc.peticion && (doc.peticion.tema || doc.peticion.palabras.length)) {
     push(`> 💬 **Tu petición:** «${doc.peticion.raw}» — la entendí como ${doc.peticion.frase || 'tu frase, tomada tal cual'}.`)
@@ -387,6 +387,8 @@ export function renderSermon(doc: SermonDocument): string {
     push(`> *Señal para predicar:* «${punto.signal}»`, '')
     push(`### ${index + 1}. ${punto.title}`)
     if (punto.evidence) push('', punto.evidence)
+    const vozPunto = punto.voz ? slotText(punto.voz) : ''
+    if (vozPunto) push('', vozPunto)
     const puente = slotText(punto.bridge)
     if (puente) push('', `*Puente:* → ${puente}`, '')
     else push('')
@@ -433,6 +435,8 @@ export function renderSermon(doc: SermonDocument): string {
   if (doc.orador !== 'tu propio estilo') {
     push(`> **Lente de la voz (${doc.orador}):** ${lenteOf(doc)}`, '')
   }
+  const vozAplicacion = doc.aplicacionVoz ? slotText(doc.aplicacionVoz) : ''
+  if (vozAplicacion) push(vozAplicacion, '')
   if (doc.aplicacion.length) {
     for (const line of doc.aplicacion) push(`- ${line}`)
   } else {
@@ -454,12 +458,17 @@ export function renderSermon(doc: SermonDocument): string {
   push('## Fuentes ancladas', '')
   const byModule = new Map<string, string[]>()
   for (const f of doc.fuentes) {
-    const list = byModule.get(f.module) ?? []
+    const label = /^[GH]\d{1,5}[A-Z]?$/i.test(f.module) ? 'Léxico Strong' : f.module
+    const list = byModule.get(label) ?? []
     if (!list.includes(f.entry)) list.push(f.entry)
-    byModule.set(f.module, list)
+    byModule.set(label, list)
   }
+  let fuenteIndex = 0
   for (const [module, entries] of byModule) {
-    push(`- [${module} · ${entries.slice(0, 4).join(' · ')}${entries.length > 4 ? ' …' : ''}]`)
+    fuenteIndex += 1
+    push(
+      `${fuenteIndex}. **${module}** — ${entries.slice(0, 8).join(' · ')}${entries.length > 8 ? ' …' : ''}`
+    )
   }
   return lines
     .join('\n')

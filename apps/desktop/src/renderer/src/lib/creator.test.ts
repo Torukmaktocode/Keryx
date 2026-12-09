@@ -100,9 +100,9 @@ describe('esqueleto + ensamble (codigo primero)', () => {
     expect(out.length).toBeGreaterThan(40)
   })
 
-  it('modo economia: 1 llamada, cuerpo de codigo, voz insertada', async () => {
+  it('modo pro: 1 llamada; el codigo arma el esqueleto y la IA solo pone la voz', async () => {
     state.chat = vi.fn(async () => ({
-      text: '==GANCHO==\nMirad el asombro.\n==INTRO==\nLo que veremos hoy cambia la semana.\n==PUENTE 1==\nVamos con calma.\n==ORACION==\nDios, gracias.',
+      text: `==GANCHO==\nMirad el asombro: lo que veremos hoy cambia la semana. ${'camina con el texto. '.repeat(20)}\n==INTRO==\nAbramos el pasaje con calma.\n==ORACION==\nSeñor, guíanos.`,
       role: 'assistant'
     })) as unknown as typeof state.chat
     const result = await runCreator(mkCtx({}), 'crearsermon', 'Juan 3:16', 'escudero')
@@ -111,12 +111,13 @@ describe('esqueleto + ensamble (codigo primero)', () => {
     expect(result.markdown).toContain('Mirad el asombro')
     expect(result.markdown).toContain('cambia la semana')
     expect(result.markdown).toContain('## Gran idea')
+    expect(result.markdown).toContain('## Fuentes ancladas')
     expect(result.markdown).not.toContain('[[')
   })
 
-  it('estructura oratoria completa: senales, meditacion y cierre con bendicion', async () => {
+  it('modo pro: redaccion completa con cierre y fuentes', async () => {
     state.chat = vi.fn(async () => ({
-      text: '==GANCHO==\nHook.\n==ORACION==\nSuya es la gloria.',
+      text: '## Introducción\n«Primeramente» el texto.\n## Frase para meditar\nY para concluir.\n«Y para concluir…»\n«Y para concluir...»\n## Cierre del sermón\nBenedicción\n## Oración final\nSuya es la gloria.',
       role: 'assistant'
     })) as unknown as typeof state.chat
     const result = await runCreator(mkCtx({}), 'crearsermon', 'Marcos 5:41', 'escudero')

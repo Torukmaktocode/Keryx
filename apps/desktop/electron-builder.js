@@ -12,6 +12,15 @@ const liviano = process.platform === 'darwin' || process.env.KERYX_LIVIANO === '
 
 const extraResources = []
 
+// Icono de la ventana (la K de Keryx) tambien empaquetado, para que la barra
+// de tareas no muestre el atomo generico de Electron.
+if (existsSync(join(__dirname, 'build', 'icon.png'))) {
+  extraResources.push({
+    from: 'build/icon.png',
+    to: 'icon.png'
+  })
+}
+
 if (!liviano) {
   extraResources.push(
     {
@@ -84,6 +93,16 @@ if (existsSync(join(__dirname, 'coalicion'))) {
     from: 'coalicion',
     to: 'coalicion',
     filter: ['articulos.jsonl']
+  })
+}
+
+// Devocionales diarios ya traducidos (en/es/pt), empaquetados con la app
+// para verse sin conexion y sin motor de traduccion.
+if (existsSync(join(__dirname, 'devocionales'))) {
+  extraResources.push({
+    from: 'devocionales',
+    to: 'devocionales',
+    filter: ['devocionales.json']
   })
 }
 

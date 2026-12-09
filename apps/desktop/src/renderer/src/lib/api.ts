@@ -5,6 +5,7 @@ import type {
   AppSettings,
   CoalicionItem,
   Document,
+  DevocionalesData,
   LexisCollocationsInput,
   LexisSearchInput,
   LexisTokensInput,
@@ -53,6 +54,9 @@ const CODIGOS_BACKEND = new Set([
 ])
 
 export const api = {
+  devocionales: {
+    load: (): Promise<DevocionalesData> => unwrap(raw.devocionales.load())
+  },
   engine: (): Promise<EngineInfo> => unwrap(raw.app.engine()),
   version: (): Promise<string> => unwrap(raw.app.version()),
   platform: (): Promise<string> => unwrap(raw.app.platform()),

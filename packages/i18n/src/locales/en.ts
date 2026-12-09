@@ -3,10 +3,23 @@
 export const en: Partial<Record<TranslationKey, string>> = {
   'brand.tagline': 'study',
 
+  'home.subtitle': 'Daily devotions',
+  'home.morning': 'Morning',
+  'home.evening': 'Evening',
+  'home.plan': 'Reading plan',
+  'home.readMore': 'Read more',
+  'home.close': 'Close',
+  'home.prev': 'Previous',
+  'home.next': 'Next',
+  'home.loading': 'Loading devotions…',
+  'home.reading': 'Reading',
+  'home.back': 'Back',
+
   'reader.compareCount': 'Bibles in comparison',
   'reader.base': 'Base',
   'reader.panels': 'Panels',
   'reader.aligned': 'Verse by verse',
+  'nav.home': 'Home',
   'nav.reader': 'Reader',
   'nav.study': 'Study',
   'nav.search': 'Search',

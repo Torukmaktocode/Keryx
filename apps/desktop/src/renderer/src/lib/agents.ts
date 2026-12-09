@@ -293,7 +293,10 @@ function versePlano(html: string): string {
 function themeWords(query: string): string {
   const stop = new Set([
     'de', 'del', 'la', 'el', 'los', 'las', 'en', 'con', 'para', 'por', 'que',
-    'esta', 'este', 'al', 'un', 'una', 'sobre', 'versiculo', 'capitulo', 'libro'
+    'esta', 'este', 'al', 'un', 'una', 'sobre', 'versiculo', 'capitulo', 'libro',
+    'predicar', 'predica', 'predicacion', 'predicación', 'sermon', 'sermón', 'estudio',
+    'devocional', 'mensaje', 'bosquejo', 'compartir', 'ensenar', 'enseñar', 'exhortar',
+    'hablar', 'preparar', 'escribir'
   ])
   return query
     .trim()
@@ -305,6 +308,35 @@ function themeWords(query: string): string {
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join(' ')
     .trim()
+}
+
+interface IndiceBosquejo {
+  t: string
+  s: string
+  m: string
+  r: string
+  c: string
+}
+
+/** Lee el indice JSON que los libros de bosquejos traen como entrada
+ * "INDICE ASISTENTE" (titulo, seccion, referencia, clave de capitulo). */
+function parseIndiceAsistente(raw: string): IndiceBosquejo[] {
+  try {
+    const data = JSON.parse(raw) as unknown
+    if (!Array.isArray(data)) return []
+    return data
+      .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
+      .map((item) => ({
+        t: String(item.t ?? ''),
+        s: String(item.s ?? ''),
+        m: String(item.m ?? ''),
+        r: String(item.r ?? ''),
+        c: String(item.c ?? '')
+      }))
+      .filter((item) => item.t && item.c)
+  } catch {
+    return []
+  }
 }
 
 /** Variantes de tema para diccionarios generales (singular/plural). */
@@ -548,17 +580,159 @@ export async function buildDossier(
 
   const outlineJob = async (): Promise<Job> => {
     const job: Job = { kind: 'bosquejo', title: 'Bosquejo y sermones', entries: [], cites: [] }
-    const outlineMod = parsed
-      ? hook.modules.find((m) => SPECIAL_RE.bosquejo?.test(m.name) && m.category === 'Commentary')
-      : undefined
-    if (!parsed || !outlineMod) return job
-    const outline = await safe(
-      hook.verse(outlineMod.name, parsed.book, parsed.chapter, parsed.verse ?? 1),
-      null
+    if (!parsed) return job
+    // Comentarios con bosquejos + libros de bosquejos (.refi GenBook, p. ej.
+    // "1000 bosquejos de sermones"): se usan como banco de angulos distintos.
+    const outlineMods = hook.modules
+      .filter((m) => SPECIAL_RE.bosquejo?.test(m.name) && (m.category === 'Commentary' || m.category === 'GenBook'))
+      .slice(0, 8)
+    if (!outlineMods.length) return job
+
+    const esName = bookName(CANONICAL_BOOKS.find((b) => b.code === parsed.book) ?? CANONICAL_BOOKS[0], 'es')
+    const refTema = parsed.verse ? `${parsed.chapter}:${parsed.verse}` : ''
+    const palabrasTema = themeWords(query).split(/\s+/).filter(Boolean)
+    const temas = [...new Set([esName, refTema, ...palabrasTema].filter(Boolean))].slice(0, 3)
+    const refNorm = normalizaClave(refTema)
+    const libroNorm = normalizaClave(esName)
+    const palabrasNorm = palabrasTema.map(normalizaClave).filter((t) => t.length >= 3)
+    // Alias del libro para reconocer "Mateo", "Mt.", "Mt", "1 Co", etc.
+    const aliasLibro = new Set<string>([libroNorm])
+    if (libroNorm.length >= 2) aliasLibro.add(libroNorm.slice(0, 2))
+    const consonantes = libroNorm.replace(/[aeiou\s]/g, '')
+    if (consonantes.length >= 2) aliasLibro.add(consonantes.slice(0, 3))
+    const numeroLibro = libroNorm.match(/^(\d)\s*(.+)$/)
+    if (numeroLibro) {
+      const iniciales = numeroLibro[2].slice(0, 2)
+      aliasLibro.add(`${numeroLibro[1]} ${iniciales}`)
+      aliasLibro.add(`${numeroLibro[1]}${iniciales}`)
+    }
+    // Consulta tematica (sin referencia directa): manda el indice por tema del
+    // libro de 1000 bosquejos. Consulta con pasaje: manda la referencia/libro.
+    const consultaTematica = !parseReference(query)
+    const skip = /^(contenido|portada|indice|datos|presentacion|introduccion|prologo|creditos)/i
+    const modMap = new Map(outlineMods.map((m) => [m.name, m]))
+    const candidates: Array<{ text: string; module: string; key: string; score: number }> = []
+
+    // Prioridad: referencia exacta > libro > seccion tematica > palabras.
+    const puntuarBosquejo = (titleRaw: string, sectionRaw: string, textRaw: string, refRaw = ''): number => {
+      const title = normalizaClave(titleRaw)
+      const section = normalizaClave(sectionRaw)
+      const text = normalizaClave(textRaw)
+      const refTexto = normalizaClave(refRaw)
+      const limpio = (s: string): string => s.replace(/[.,;]/g, ' ').replace(/\s+/g, ' ')
+      const refHit =
+        !!refNorm &&
+        [limpio(refTexto), limpio(title), limpio(text)].some((s) =>
+          [...aliasLibro].some((alias) => alias.length >= 2 && s.includes(`${alias} ${refNorm}`))
+        )
+      let score = 0
+      if (refHit) score += 220
+      else if (refNorm && (refTexto.includes(refNorm) || text.includes(refNorm))) score += 40
+      if (libroNorm && (title.includes(libroNorm) || refTexto.includes(libroNorm))) score += 80
+      if (libroNorm && text.includes(libroNorm)) score += 20
+      for (const tema of palabrasNorm) {
+        if (section.includes(tema)) score += consultaTematica ? 200 : 100
+        if (title.includes(tema)) score += 40
+        if (text.includes(tema) || refTexto.includes(tema)) score += 10
+      }
+      return score
+    }
+
+    for (const mod of outlineMods) {
+      if (mod.category === 'Commentary') {
+        const outline = await safe(
+          hook.verse(mod.name, parsed.book, parsed.chapter, parsed.verse ?? 1),
+          null
+        )
+        if (outline?.text) {
+          candidates.push({
+            text: trimEntry(outline.text, 900),
+            module: mod.name,
+            key: refEntry(parsed.book, parsed.chapter, parsed.verse ?? 1),
+            score: 120
+          })
+        }
+        continue
+      }
+
+      const esMilBosquejos = /1000 bosquejos/i.test(mod.name)
+      const bonus = consultaTematica && esMilBosquejos ? 30 : 0
+
+      // 1) INDICE ASISTENTE del libro: una sola lectura del indice por tema y
+      // titulos para elegir; no hace falta buscar las 1000 entradas.
+      const indiceRaw = await safe(hook.lookup(mod.name, 'INDICE ASISTENTE'), null)
+      const indice = indiceRaw ? parseIndiceAsistente(indiceRaw) : []
+      if (indice.length) {
+        const ranked = indice
+          .map((entry) => ({
+            ...entry,
+            score: puntuarBosquejo(entry.t, entry.s, '', entry.r) + (entry.s ? bonus : 0)
+          }))
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 12)
+        for (const item of ranked) {
+          const full = await safe(hook.lookup(mod.name, item.c), null)
+          if (!full) continue
+          candidates.push({ text: full, module: mod.name, key: item.c, score: item.score })
+        }
+        continue
+      }
+
+      // 2) Fallback para libros sin indice: buscar por contenido.
+      const vistos = new Map<string, { title: string; section: string; text: string }>()
+      for (const tema of temas) {
+        const found = await safe(hook.search(tema, [mod.name], 250), [])
+        for (const hit of found.filter((r) => !skip.test(r.book))) {
+          if (vistos.has(hit.book)) continue
+          const [title, section = ''] = hit.book.split(/\s+[—–-]\s+/, 2)
+          vistos.set(hit.book, { title, section, text: hit.text ?? '' })
+        }
+      }
+      const ranked = [...vistos.entries()]
+        .map(([key, value]) => ({
+          key,
+          ...value,
+          score: puntuarBosquejo(value.title, value.section, value.text) + (value.section ? bonus : 0)
+        }))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 12)
+      for (const item of ranked) {
+        const full = await safe(hook.lookup(mod.name, item.key), null)
+        const text = (full ?? item.text ?? '').trim()
+        if (!text) continue
+        candidates.push({ text, module: mod.name, key: item.key, score: item.score })
+      }
+    }
+    if (!candidates.length) return job
+
+    const conEntrada = candidates.map((candidate) => {
+      const mod = modMap.get(candidate.module)
+      const label = mod ? shortName(moduleLabel(mod)) : candidate.module
+      return {
+        entry: `[${label} · ${candidate.key}] ${trimEntry(candidate.text, 900)}`,
+        module: candidate.module,
+        key: candidate.key,
+        score: candidate.score
+      }
+    })
+
+    // Preferir bosquejos con puntos numerados (estructura real de predicacion);
+    // si no hay, se usan todos.
+    const conPuntos = conEntrada.filter((c) =>
+      /(^|\n)\s*(?:\d+[).]|[IVX]+\.)\s+.{8,90}/.test(c.entry)
     )
-    if (outline?.text) {
-      job.entries.push(trimEntry(outline.text, 900))
-      job.cites.push({ kind: 'bosquejo', module: outlineMod.name, entry: refEntry(parsed.book, parsed.chapter, parsed.verse ?? 1) })
+    const pool = (conPuntos.length >= 3 ? conPuntos : conEntrada).sort((a, b) => b.score - a.score)
+    const top = pool.slice(0, Math.min(10, pool.length))
+
+    // Rotacion por sesion SOLO entre los mas relevantes (a menos de 40 puntos
+    // del mejor): el bosquejo base cambia sin perder el tema ni el contexto.
+    const mejor = top[0]?.score ?? 0
+    const candidatosBase = top.filter((candidate) => candidate.score >= Math.max(1, mejor - 40))
+    const base = candidatosBase[Math.floor(Math.random() * Math.min(3, candidatosBase.length))]
+    const elegidos = [base, ...top.filter((candidate) => candidate !== base)].slice(0, 4)
+    for (const candidate of elegidos) {
+      job.entries.push(candidate.entry)
+      job.cites.push({ kind: 'bosquejo', module: candidate.module, entry: candidate.key })
     }
     return job
   }

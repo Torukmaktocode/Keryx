@@ -83,6 +83,6 @@ describe('barrido anti-placeholder (código, no IA)', () => {
       chars: 0
     }
     const doc = buildSermonDocument(conCitas, { id: 'none', name: 'Tu voz', style: '' }, 'Mateo 11', undefined)
-    expect(renderSermon(doc)).toContain('[Calvino Mateo · Mt 11:28]')
+    expect(renderSermon(doc)).toContain('**Calvino Mateo** — Mt 11:28')
   })
 })

@@ -1,10 +1,23 @@
 ﻿export const es = {
   'brand.tagline': 'estudio',
 
+  'home.subtitle': 'Devocionales del día',
+  'home.morning': 'Mañana',
+  'home.evening': 'Tarde',
+  'home.plan': 'Plan de lectura',
+  'home.readMore': 'Leer más',
+  'home.close': 'Cerrar',
+  'home.prev': 'Anterior',
+  'home.next': 'Siguiente',
+  'home.loading': 'Cargando devocionales…',
+  'home.reading': 'Lectura',
+  'home.back': 'Volver',
+
   'reader.compareCount': 'Biblias en comparación',
   'reader.base': 'Base',
   'reader.panels': 'Paneles',
   'reader.aligned': 'Versículo a versículo',
+  'nav.home': 'Inicio',
   'nav.reader': 'Lector',
   'nav.study': 'Estudio',
   'nav.search': 'Búsqueda',

@@ -6,6 +6,9 @@ const invoke = <T>(channel: string, ...args: unknown[]): Promise<T> =>
   ipcRenderer.invoke(channel, ...args) as Promise<T>
 
 const api: KeryxApi = {
+  devocionales: {
+    load: () => invoke(IPC.devocionalesLoad)
+  },
   app: {
     version: () => invoke(IPC.appVersion),
     platform: () => invoke(IPC.appPlatform),

@@ -7,6 +7,9 @@ import { cacheDescarga, descargarModelosSiFalta, prepararDatosLocales, prepararS
 
 if (is.dev) app.commandLine.appendSwitch('remote-debugging-port', '9222')
 
+// Permite el sonido de inicio sin exigir un gesto del usuario.
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
+
 function resolveSwordPath(): string {
   const devCandidates = app.isPackaged
     ? []
@@ -58,7 +61,17 @@ function resolveBibliotecaPath(): string | undefined {
   return join(app.getPath('userData'), 'biblioteca')
 }
 
+function windowIcon(): string | undefined {
+  const candidatos = [
+    join(__dirname, '../../build/icon.png'),
+    join(app.getAppPath(), 'build/icon.png'),
+    join(process.resourcesPath, 'icon.png')
+  ]
+  return candidatos.find((candidato) => existsSync(candidato))
+}
+
 function createWindow(): void {
+  const icon = windowIcon()
   const window = new BrowserWindow({
     width: 1320,
     height: 860,
@@ -68,6 +81,7 @@ function createWindow(): void {
     autoHideMenuBar: true,
     backgroundColor: '#fbfaf7',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    ...(icon ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false,

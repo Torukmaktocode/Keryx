@@ -1249,3 +1249,26 @@ Pendiente documentado (órdenes 1-2 en la sección anterior): PT/IT/ZH siguen co
 huecos de comentarios/diccionarios sin fuente libre legal encontrada hoy
 (BibleSupport exige cuenta; CrossWire agotado); cubiertos en lectura por el
 botón Traducción (gtx por zonas).
+
+## Día 37 — 2026-12-09 — estado verificado y pendientes (sin commitear)
+
+Revisión del árbol de trabajo: typecheck OK · **301 tests (1 skipped)** ·
+lint 0 errores (5 warnings viejos en `_backend`/scripts) · eval **9.0/9**.
+
+**Trabajo hecho, pendiente de commit (funciona, no está en git):**
+- Vista `home` con devocionales diarios (MYE 366 días + CTT 365 días, en/es/pt)
+  vía IPC `devocionales:load` y `devocionales.json` empaquetado.
+- Splash `Intro` con logo y audio `inicio-keryx.mp3`; logos PNG en Sidebar
+  (marca + cabecera) y rediseño del botón de menú.
+- Retoques: filtro de citas en `AssistantView`, rasgos excluyentes en
+  `LexisView`, slots de voz en `sermonEngine`.
+
+**Ajustes pendientes:**
+- Decidir qué hacer con los dos `.odt` de la raíz (~4 MB, fuentes de los
+  devocionales) y con `scripts/libro_to_refi.py` (ignorar/mover).
+- Commitear los assets nuevos y `apps/desktop/devocionales/devocionales.json`
+  (6.4 MB, lo empaqueta `electron-builder`); `.cache` y `__pycache__` ya se
+  ignoran.
+- Actualizar `AGENTS.md`: sigue diciendo versión `1.1.1` y `package.json` es
+  `1.1.2`.
+- `eval:trad` no ejecutado (el motor de traducción no se tocó en este cambio).

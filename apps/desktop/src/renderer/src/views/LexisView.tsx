@@ -763,11 +763,14 @@ export function LexisView() {
                                 aria-pressed={c.rasgos.includes(op)}
                                 onClick={() =>
                                   setCriterios((prev) =>
-                                    prev.map((x) =>
-                                      x.id === c.id
-                                        ? { ...x, rasgos: x.rasgos.includes(op) ? x.rasgos.filter((r) => r !== op) : [...x.rasgos, op] }
-                                        : x
-                                    )
+                                    prev.map((x) => {
+                                      if (x.id !== c.id) return x
+                                      const otros = x.rasgos.filter((r) => !grupo.opciones.includes(r))
+                                      return {
+                                        ...x,
+                                        rasgos: x.rasgos.includes(op) ? otros : [...otros, op]
+                                      }
+                                    })
                                   )
                                 }
                               >

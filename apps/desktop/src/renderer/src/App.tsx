@@ -8,6 +8,8 @@ import { LoginView } from './views/LoginView'
 import { BloqueoView } from './views/BloqueoView'
 import { BannerLicencia } from './components/BannerLicencia'
 import { Sidebar } from './components/Sidebar'
+import { Intro } from './components/Intro'
+import { HomeView } from './views/HomeView'
 import { ReaderView } from './views/ReaderView'
 import { StudyView } from './views/StudyView'
 import { SearchView } from './views/SearchView'
@@ -20,7 +22,7 @@ import { InspirationView } from './views/InspirationView'
 import { OracionView } from './views/OracionView'
 import { ModulesView } from './views/ModulesView'
 import { SettingsView } from './views/SettingsView'
-import { Icon } from './components/Icon'
+import sonidoInicio from './assets/inicio-keryx.mp3'
 
 const WritingView = lazy(() =>
   import('./views/WritingView').then((m) => ({ default: m.WritingView })),
@@ -40,7 +42,6 @@ function Shell({ estadoLicencia }: { estadoLicencia: EstadoActual | null }) {
   const sidebarHidden = useAppStore((s) => s.sidebarHidden)
   const toggleSidebar = useAppStore((s) => s.toggleSidebar)
   const toggleFullscreen = useAppStore((s) => s.toggleFullscreen)
-  const fullscreen = useAppStore((s) => s.fullscreen)
   const setFullscreen = useAppStore((s) => s.setFullscreen)
 
   useEffect(() => {
@@ -78,34 +79,9 @@ function Shell({ estadoLicencia }: { estadoLicencia: EstadoActual | null }) {
 
   return (
     <div className={`app ${sidebarHidden ? 'sidebar-hidden' : ''}`}>
-      {!sidebarHidden && <Sidebar />}
-      {sidebarHidden && (
-        <button
-          className="sidebar-reveal"
-          onClick={() => void toggleSidebar()}
-          title={t('app.showMenu')}
-        >
-          <Icon name="menu" size={16} />
-        </button>
-      )}
+      <Sidebar />
       <main className="content">
         <BannerLicencia estado={estadoLicencia} />
-        <div className="window-controls">
-          <button
-            className="btn ghost small"
-            onClick={() => void toggleSidebar()}
-            title={t('app.toggleMenu')}
-          >
-            <Icon name="menu" size={16} />
-          </button>
-          <button
-            className={`btn ghost small ${fullscreen ? 'primary' : ''}`}
-            onClick={() => void toggleFullscreen()}
-            title={t('app.toggleFullscreen')}
-          >
-            <Icon name={fullscreen ? 'fullscreen-exit' : 'fullscreen'} size={16} />
-          </button>
-        </div>
         {!ready ? (
           <div className="empty">
             <span className="spinner" />
@@ -115,6 +91,7 @@ function Shell({ estadoLicencia }: { estadoLicencia: EstadoActual | null }) {
           <div className="empty">{t('app.startError', { error })}</div>
         ) : (
           <>
+            {view === 'home' && <HomeView />}
             {view === 'reader' && <ReaderView />}
             {view === 'study' && <StudyView />}
             {view === 'search' && <SearchView />}
@@ -190,6 +167,7 @@ function PuertaLicencia(): JSX.Element {
 export default function App() {
   const theme = useAppStore((s) => s.settings.theme)
   const locale = useAppStore((s) => s.settings.uiLocale)
+  const [intro, setIntro] = useState(true)
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -199,9 +177,19 @@ export default function App() {
     document.documentElement.lang = locale
   }, [locale])
 
+  useEffect(() => {
+    const audio = new Audio(sonidoInicio)
+    audio.volume = 0.6
+    void audio.play().catch(() => {
+      // Autoplay bloqueado por el navegador: se ignora.
+    })
+    return () => audio.pause()
+  }, [])
+
   return (
     <I18nProvider locale={locale}>
       <PuertaLicencia />
+      {intro && <Intro onDone={() => setIntro(false)} />}
     </I18nProvider>
   )
 }

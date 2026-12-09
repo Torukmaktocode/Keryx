@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { join } from 'node:path'
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import {
   IPC,
@@ -59,6 +59,25 @@ import { registrarAtlasIpc } from './atlas'
 
 type Handler = (args: unknown[]) => Promise<unknown> | unknown
 
+let cacheDevocionales: unknown
+
+function rutaDevocionales(): string {
+  const candidatos = [
+    ...(app.isPackaged
+      ? []
+      : [
+          join(process.cwd(), 'devocionales', 'devocionales.json'),
+          join(app.getAppPath(), 'devocionales', 'devocionales.json'),
+          join(app.getAppPath(), '..', '..', 'apps', 'desktop', 'devocionales', 'devocionales.json')
+        ]),
+    join(process.resourcesPath, 'devocionales', 'devocionales.json')
+  ]
+  for (const candidato of candidatos) {
+    if (existsSync(candidato)) return candidato
+  }
+  return candidatos[candidatos.length - 1]
+}
+
 function register(channel: string, handler: Handler): void {
   ipcMain.handle(channel, async (_event, ...args: unknown[]): Promise<Result<unknown>> => {
     try {
@@ -115,6 +134,12 @@ export async function registerIpc(
   registrarAtlasIpc(register, app.getPath('userData'))
 
   register(IPC.appVersion, () => app.getVersion())
+  register(IPC.devocionalesLoad, () => {
+    if (!cacheDevocionales) {
+      cacheDevocionales = JSON.parse(readFileSync(rutaDevocionales(), 'utf-8'))
+    }
+    return cacheDevocionales
+  })
   register(IPC.appPlatform, () => process.platform)
   register(
     IPC.appEngine,

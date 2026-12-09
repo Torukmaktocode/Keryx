@@ -94,7 +94,7 @@ export function AssistantView() {
   const modulesByName = useMemo(() => new Map(modules.map((m) => [m.name, m])), [modules])
 
   const [mode, setMode] = useState<AssistantMode>('crearsermon')
-  const [personaId, setPersonaId] = useState('peterson')
+  const [personaId, setPersonaId] = useState('neutro')
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState<AssistantResult | null>(null)
@@ -112,10 +112,14 @@ export function AssistantView() {
   const translateLocale = useAppStore((s) => s.settings.translateLocale)
   const openStudyTarget = useAppStore((s) => s.openStudyTarget)
 
-  const citationsList = useMemo(
-    () => (result?.citations?.length ? citasUnicas(result.citations) : []),
-    [result]
-  )
+  const citationsList = useMemo(() => {
+    const all = result?.citations?.length ? citasUnicas(result.citations) : []
+    if (!all.length) return all
+    const md = result?.markdown ?? ''
+    const usadas = md ? all.filter((c) => md.includes(c.module)) : []
+    const resto = all.filter((c) => !usadas.includes(c))
+    return [...usadas, ...resto].slice(0, 24)
+  }, [result])
   const fuentesSplit = useMemo(
     () => (result?.markdown ? mdSinFuentes(result.markdown) : { body: '', hayFuentes: false }),
     [result]
@@ -422,6 +426,8 @@ export function AssistantView() {
                             !!citationAbierta &&
                             citationAbierta.module === citation.module &&
                             citationAbierta.entry === citation.entry
+                          const esStrong = /^[GH]\d{1,5}[A-Z]?$/i.test(citation.module)
+                          const moduloVisible = esStrong ? 'Léxico' : citation.module
                           return (
                             <button
                               key={`${citation.module}\u0000${citation.entry}`}
@@ -431,7 +437,7 @@ export function AssistantView() {
                             >
                               <span className="citation-chip-module">
                                 <TituloTraducido
-                                  text={citation.module.length > 26 ? `${citation.module.slice(0, 24)}…` : citation.module}
+                                  text={moduloVisible.length > 26 ? `${moduloVisible.slice(0, 24)}…` : moduloVisible}
                                   lang={modulesByName.get(citation.module)?.lang}
                                 />
                               </span>

@@ -57,6 +57,8 @@ export const IPC = {
 
   presentationsSave: 'presentations:save',
 
+  devocionalesLoad: 'devocionales:load',
+
   translateStatus: 'translate:status',
   translateRequest: 'translate:translate',
   translateBatch: 'translate:batch',

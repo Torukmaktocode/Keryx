@@ -4,6 +4,8 @@ import type { AppSettings, LenguaEstado } from '@keryx/core'
 import { useAppStore, type View } from '../store/appStore'
 import { Icon, type IconName } from './Icon'
 import { api } from '../lib/api'
+import marca from '../assets/logo-keryx-mark.png'
+import logoHeader from '../assets/logo-keryx-header.png'
 import {
   formatoDuracion,
   msDeCarga,
@@ -13,6 +15,7 @@ import {
 } from '../lib/traductor'
 
 const ITEMS: { id: View; icon: IconName }[] = [
+  { id: 'home', icon: 'home' },
   { id: 'reader', icon: 'reader' },
   { id: 'study', icon: 'study' },
   { id: 'search', icon: 'search' },
@@ -20,7 +23,7 @@ const ITEMS: { id: View; icon: IconName }[] = [
   { id: 'atlas', icon: 'map' },
   { id: 'assistant', icon: 'spark' },
   { id: 'inspiration', icon: 'star' },
-  { id: 'oracion', icon: 'spark' },
+  { id: 'oracion', icon: 'pray' },
   { id: 'write', icon: 'write' },
   { id: 'templates', icon: 'templates' },
   { id: 'presentaciones', icon: 'slides' },
@@ -59,8 +62,17 @@ export function Sidebar() {
   return (
     <aside className="sidebar">
       <div className="sidebar-brand">
-        <strong>Keryx</strong>
-        <span>{t('brand.tagline')}</span>
+        <img className="sidebar-mark" src={marca} alt="Keryx" draggable={false} />
+        <img className="sidebar-logo" src={logoHeader} alt="Keryx" draggable={false} />
+        <span className="sidebar-tagline">{t('brand.tagline')}</span>
+        <button
+          className="sidebar-toggle"
+          onClick={() => void toggleSidebar()}
+          title={t('app.toggleMenu')}
+          aria-label={t('app.toggleMenu')}
+        >
+          <Icon name="panel" size={16} />
+        </button>
       </div>
       <nav className="nav">
         {ITEMS.map((item) => (
@@ -70,13 +82,9 @@ export function Sidebar() {
             onClick={() => setView(item.id)}
           >
             <Icon name={item.icon} />
-            {t(`nav.${item.id}`)}
+            <span className="nav-label">{t(`nav.${item.id}`)}</span>
           </button>
         ))}
-        <button className="nav-item" onClick={() => void toggleSidebar()}>
-          <Icon name="menu" />
-          {t('app.hideMenu')}
-        </button>
       </nav>
       <div className="sidebar-footer">
           <div className="lang-switch" title={t('settings.language')}>

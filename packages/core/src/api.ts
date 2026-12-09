@@ -56,6 +56,30 @@ export interface PresentationSaveResult {
   path: string
 }
 
+/** Devocionales diarios ya traducidos (en/es/pt) y empaquetados con la app. */
+export type DevTexto = Record<string, string | null>
+export type DevLista = Record<string, string[]>
+export interface DevSeccion {
+  versiculo: DevTexto
+  ref: DevTexto | null
+  cuerpo: DevLista
+}
+export interface DevCttDia {
+  titulo: DevTexto
+  plan: DevTexto | null
+  cuerpo: DevLista
+}
+export interface DevLibro {
+  titulo: DevTexto
+  autor: DevTexto
+  dias: Record<string, Record<string, unknown>>
+}
+export interface DevocionalesData {
+  generado: string
+  idiomas: string[]
+  libros: { mye: DevLibro; ctt: DevLibro }
+}
+
 export interface TranslateStatusResult {
   available: boolean
   pairs: string[]
@@ -70,6 +94,9 @@ export interface EstadoModelosTraductor {
 }
 
 export interface KeryxApi {
+  devocionales: {
+    load(): Promise<Result<DevocionalesData>>
+  }
   app: {
     version(): Promise<Result<string>>
     platform(): Promise<Result<string>>
