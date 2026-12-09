@@ -65,9 +65,14 @@ if (!liviano && existsSync(join(__dirname, 'dialectos'))) {
 // La clave de IA NO viaja en los instaladores: la app usa el proxy
 // /ai/chat del Worker, que la guarda como secret del servidor.
 
-if (existsSync(join(__dirname, 'biblioteca'))) {
+// La biblioteca puede estar restaurada en apps/desktop (CI Mac) o en la raiz
+// del repo (build local Windows Lite). Se empaqueta la que exista.
+const bibliotecaFuente = existsSync(join(__dirname, 'biblioteca'))
+  ? join(__dirname, 'biblioteca')
+  : join(__dirname, '..', '..', 'biblioteca')
+if (existsSync(bibliotecaFuente)) {
   extraResources.push({
-    from: 'biblioteca',
+    from: bibliotecaFuente,
     to: 'biblioteca',
     filter: ['**/*', '!**/*.rar', '!**/desktop.ini']
   })
