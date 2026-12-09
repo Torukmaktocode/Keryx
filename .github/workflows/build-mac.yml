@@ -208,6 +208,26 @@ jobs:
           du -sh apps/desktop/biblioteca || true
           df -h /
 
+      - name: Aplica extras de biblioteca desde el release `datos`
+        if: ${{ inputs.incluir_biblioteca }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          mkdir -p "$GITHUB_WORKSPACE/datos"
+          if gh release view datos --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release download datos --repo "$GITHUB_REPOSITORY" --pattern 'biblioteca-extra.tar.gz' --dir "$GITHUB_WORKSPACE/datos" --clobber || true
+          fi
+          if [ -f "$GITHUB_WORKSPACE/datos/biblioteca-extra.tar.gz" ]; then
+            tar -xzf "$GITHUB_WORKSPACE/datos/biblioteca-extra.tar.gz" -C apps/desktop
+            chmod -R u+rwX apps/desktop/biblioteca || true
+            rm -f "$GITHUB_WORKSPACE/datos/biblioteca-extra.tar.gz"
+            echo "biblioteca-extra aplicada"
+            du -sh apps/desktop/biblioteca || true
+          else
+            echo "AVISO: sin biblioteca-extra en el release datos"
+          fi
+
       - name: Restaura Biblias SWORD (textos) desde el release `datos`
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
