@@ -1,7 +1,7 @@
 # AGENTS.md — Contexto para IAs (leer antes de tocar código)
 
-> Última actualización: 2026-12-01 · Etapa vigente: **E4.5 — distribución
-> multiplataforma** (día 35) · Versión del paquete: `1.1.1`
+> Última actualización: 2026-12-09 · Etapa vigente: **E4.5 — distribución
+> multiplataforma** (día 36) · Versión del paquete: `1.1.3`
 > (ver `docs/etapas.md` para el mapa completo de etapas).
 
 ## 1. Qué es Keryx
