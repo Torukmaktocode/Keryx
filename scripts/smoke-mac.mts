@@ -143,6 +143,9 @@ if (existsSync(congelado)) {
 
 // 5) Daemon Argos E2E (advisorio: si la red falla, avisa y no corta)
 interface Resp { ok?: boolean; error?: string; text?: string; pairs?: string[] }
+const LITE = process.env.KERYX_SMOKE_LITE === '1'
+if (LITE) console.log('[smoke] modo Lite: se omite el E2E de Argos (no va en el DMG)')
+if (!LITE) {
 const temp = mkdtempSync(join(tmpdir(), 'keryx-smoke-'))
 let id = 0
 try {
@@ -221,6 +224,7 @@ try {
   console.log(`[smoke] Aviso: impossible lanzar daemon: ${e instanceof Error ? e.message : String(e)}`)
 } finally {
   rmSync(temp, { recursive: true, force: true })
+}
 }
 
 console.log('[smoke] LISTO — paquete mac viable')

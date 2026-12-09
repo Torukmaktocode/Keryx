@@ -62,6 +62,7 @@ jobs:
           python-version: '3.12'
 
       - name: Compila daemon PyInstaller (traduccion sin Python)
+        if: ${{ inputs.pack_completo }}
         run: |
           set -e
           python3 -m venv "$RUNNER_TEMP/venv-daemon"
@@ -74,6 +75,7 @@ jobs:
           df -h /
 
       - name: Compila daemon PyInstaller x64 (bajo Rosetta, para Macs Intel)
+        if: ${{ inputs.pack_completo }}
         run: |
           set -e
           rm -rf "$RUNNER_TEMP/venv-x64"
@@ -95,6 +97,7 @@ jobs:
           du -sh apps/desktop/build/daemon-x64
           df -h /
       - name: Baja paquetes Argos de idiomas grandes (van dentro del DMG)
+        if: ${{ inputs.pack_completo }}
         run: |
           set -e
           source "$RUNNER_TEMP/venv-daemon/bin/activate"
@@ -142,6 +145,7 @@ jobs:
           du -sh apps/desktop/argos-preload
 
       - name: Restaura corpus traductor desde el release `datos`
+        if: ${{ inputs.pack_completo }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -272,11 +276,14 @@ jobs:
       - name: Generar DMG arm64 (con daemon arm64)
         run: |
           set -e
-          rm -rf apps/desktop/build/daemon
-          cp -R apps/desktop/build/daemon-arm64 apps/desktop/build/daemon
+          if [ "$PACK_COMPLETO" = "true" ] && [ -d apps/desktop/build/daemon-arm64 ]; then
+            rm -rf apps/desktop/build/daemon
+            cp -R apps/desktop/build/daemon-arm64 apps/desktop/build/daemon
+          fi
           npm run build:mac -- --arm64
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
+          PACK_COMPLETO: ${{ inputs.pack_completo }}
 
       - name: Generar DMG x64 (con daemon x64)
         run: |
@@ -288,11 +295,14 @@ jobs:
           rm -rf "$RUNNER_TEMP/venv-daemon" "$RUNNER_TEMP/venv-x64" "$RUNNER_TEMP/python-x64"
           rm -rf scripts/dist
           rm -rf apps/desktop/build/daemon
-          cp -R apps/desktop/build/daemon-x64 apps/desktop/build/daemon
+          if [ "$PACK_COMPLETO" = "true" ] && [ -d apps/desktop/build/daemon-x64 ]; then
+            cp -R apps/desktop/build/daemon-x64 apps/desktop/build/daemon
+          fi
           df -h /
           npm run build:mac -- --x64
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
+          PACK_COMPLETO: ${{ inputs.pack_completo }}
 
       - name: Limpieza de datos (libera disco)
         if: ${{ always() }}
@@ -302,6 +312,8 @@ jobs:
           ls apps/desktop/dist/*.dmg || true
 
       - name: Humo del paquete (escaneo + Python + corpus + daemon Argos E2E)
+        env:
+          KERYX_SMOKE_LITE: '1'
         run: |
           fallo=0
           for APP in apps/desktop/dist/mac-arm64/Keryx.app apps/desktop/dist/mac/Keryx.app; do
