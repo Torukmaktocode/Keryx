@@ -145,7 +145,6 @@ jobs:
           du -sh apps/desktop/argos-preload
 
       - name: Restaura corpus traductor desde el release `datos`
-        if: ${{ inputs.pack_completo }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
